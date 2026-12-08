@@ -155,7 +155,7 @@ export default function HomeLocationSetting({
   };
 
   return (
-    <div className="mt-3 rounded-xl border border-slate-200 bg-white/80 p-3 text-sm">
+    <div className="rounded-xl border border-gk-line bg-gk-canvas p-3 text-sm">
       <button
         type="button"
         onClick={() => setIsOpen(open => !open)}

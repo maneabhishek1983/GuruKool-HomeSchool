@@ -1,31 +1,17 @@
 'use client';
 
-import FaceRecognitionSetting from '@/components/parent/FaceRecognitionSetting';
-import HomeLocationSetting from '@/components/parent/HomeLocationSetting';
-import { motion } from 'framer-motion';
+import { Plus } from 'lucide-react';
 import { StudentProfile, TeacherProfile } from '@/types';
-import StudentProfileCard from '@/components/parent/StudentProfileCard';
-import {
-  LiquidButton,
-  SectionTitle,
-} from '@/components/layouts/LiquidLearningLayout';
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
+import type { TimesheetEntry } from '@/services/timesheet.service';
+import ChildCard from '@/components/parent/home/ChildCard';
 
 interface StudentListProps {
   students: StudentProfile[];
   teachers?: TeacherProfile[];
+  /** Visits, for each child's hours and last visit. */
+  sessions?: TimesheetEntry[];
+  /** Planned-activity progress per child, from /api/parent/dashboard. */
+  progress?: { studentId: string; progress: number }[];
   onAddStudent: () => void;
   onEditStudent: (student: StudentProfile) => void;
   onDeleteStudent: (studentId: string) => void;
@@ -36,6 +22,8 @@ interface StudentListProps {
 export default function StudentList({
   students,
   teachers = [],
+  sessions = [],
+  progress = [],
   onAddStudent,
   onEditStudent,
   onDeleteStudent,
@@ -43,103 +31,56 @@ export default function StudentList({
   onAssignTeacher,
 }: StudentListProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.3 }}
-      className="mb-8"
-    >
-      <div className="flex items-center justify-between mb-6">
-        <SectionTitle subtitle="Manage your children's learning profiles">
-          Your Students
-        </SectionTitle>
-        {students.length > 0 && (
-          <LiquidButton
-            variant="primary"
-            size="sm"
-            icon={
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
-            }
-            onClick={onAddStudent}
-          >
-            Add Student
-          </LiquidButton>
-        )}
-      </div>
+    <section className="mb-10" aria-labelledby="children-heading">
+      <h2
+        id="children-heading"
+        className="mb-4 font-display text-xl font-bold text-gk-ink"
+      >
+        Children
+      </h2>
 
       {students.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl p-12 text-center border border-slate-200/50"
-        >
-          <div className="w-20 h-20 bg-gradient-to-br from-sky-100 to-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg
-              className="w-10 h-10 text-sky-600"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-              />
-            </svg>
-          </div>
-          <h3 className="text-xl font-bold text-slate-900 mb-2">
-            No Students Yet
-          </h3>
-          <p className="text-slate-600 mb-6 max-w-md mx-auto">
-            Get started by creating your first student profile. You'll be able
-            to track their progress and manage their learning journey.
+        <div className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-10 text-center">
+          <p className="font-display text-lg font-bold text-gk-ink">
+            No children added yet
           </p>
-          <LiquidButton variant="primary" size="lg" onClick={onAddStudent}>
-            Create Your First Student
-          </LiquidButton>
-        </motion.div>
+          <p className="mx-auto mt-2 max-w-md text-gk-muted">
+            Add your child to set up face check-in, their home location and
+            their tutors.
+          </p>
+          <button
+            type="button"
+            onClick={onAddStudent}
+            className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gk-brand px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover"
+          >
+            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+            Add child
+          </button>
+        </div>
       ) : (
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="grid grid-cols-1 lg:grid-cols-2 gap-6"
-        >
-          {students.map(student => (
-            <motion.div key={student.id} variants={itemVariants}>
-              <StudentProfileCard
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {students.map(student => {
+            const childProgress = progress.find(
+              p => p.studentId === student.id
+            )?.progress;
+            return (
+              <ChildCard
+                key={student.id}
                 student={student}
                 teachers={teachers}
+                sessions={sessions}
+                {...(typeof childProgress === 'number'
+                  ? { progress: childProgress }
+                  : {})}
                 onEdit={() => onEditStudent(student)}
                 onDelete={() => onDeleteStudent(student.id)}
                 onViewDataSheets={() => onViewDataSheets(student)}
                 onAssignTeacher={() => onAssignTeacher(student)}
               />
-              <FaceRecognitionSetting
-                studentId={student.id}
-                studentName={student.name}
-              />
-              <HomeLocationSetting
-                studentId={student.id}
-                studentName={student.name}
-              />
-            </motion.div>
-          ))}
-        </motion.div>
+            );
+          })}
+        </div>
       )}
-    </motion.div>
+    </section>
   );
 }
