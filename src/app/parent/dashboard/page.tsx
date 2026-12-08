@@ -14,13 +14,11 @@ import { DatabaseService } from '@/services/database.service';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { Link2, Plus, UserPlus } from 'lucide-react';
 import { useTabParam } from '@/lib/useTabParam';
-import ParentDashboardHero from '@/components/parent/ParentDashboardHero';
-import StudentMediaGallery from '@/components/parent/StudentMediaGallery';
+import ParentHome from '@/components/parent/home/ParentHome';
 import { supabase } from '@/lib/supabase';
 
 // Dashboard Components
 import {
-  DashboardStats,
   StudentList,
   TeacherList,
   SessionsList,
@@ -273,15 +271,6 @@ export default function ParentDashboard() {
   };
 
   // Calculate stats
-  const activeSessions = sessions.filter(s => s.status === 'checked_in').length;
-  const totalSessionHours = Math.round(
-    sessions.reduce((sum, s) => sum + (s.duration_minutes || 0), 0) / 60
-  );
-  // Use real progress from datasheets (fetched from API)
-  const avgProgress = dashboardStats.avgProgress;
-  // Use monthly hours from API (filters to current month)
-  const monthlyHours = dashboardStats.monthlyHours;
-
   if (!user) {
     return null; // the parent layout sends signed-out people to sign in
   }
@@ -362,30 +351,14 @@ export default function ParentDashboard() {
           </div>
         </div>
 
-        {/* Dashboard Hero */}
         {activeTab === 'overview' && (
-          <ParentDashboardHero
-            parentName={user?.name}
-            students={students.map(s => {
-              // Get individual student progress from API data
-              const studentData = dashboardStats.studentProgress.find(
-                sp => sp.studentId === s.id
-              );
-              return {
-                id: s.id,
-                name: s.name,
-                progress: studentData?.progress || 0,
-                activeSession: sessions.some(
-                  sess =>
-                    sess.student_id === s.id && sess.status === 'checked_in'
-                ),
-              };
-            })}
-            totalStudents={students.length}
-            weeklyHours={monthlyHours}
+          <ParentHome
+            students={students}
+            teachers={teachers}
+            sessions={sessions}
             onAddStudent={() => setShowCreateStudentModal(true)}
-            onViewProgress={() => setActiveTab('sessions')}
-            className="mb-8"
+            onAddTeacher={() => setShowCreateTeacherModal(true)}
+            onAssignTeachers={() => setShowAssignmentModal(true)}
           />
         )}
 
@@ -436,35 +409,6 @@ export default function ParentDashboard() {
           )}
         </AnimatePresence>
 
-        {/* Statistics Cards and media: Home only */}
-        {activeTab === 'overview' && (
-          <>
-            <DashboardStats
-              totalStudents={students.length}
-              totalTeachers={teachers.length}
-              totalSessions={sessions.length}
-              monthlyHours={`${monthlyHours}h`}
-              avgProgress={avgProgress}
-              students={students}
-              teachers={teachers}
-              onAssignTeacher={student => {
-                setSelectedStudent(student);
-                setShowAssignmentModal(true);
-              }}
-            />
-
-            {/* Student Media Gallery - Netflix Style */}
-            <StudentMediaGallery
-              className="mb-8"
-              students={students.map(s => ({ id: s.id, name: s.name }))}
-              onUpload={() => {
-                // TODO: Implement upload modal
-                console.log('Upload media clicked');
-              }}
-            />
-          </>
-        )}
-
         {/* Content based on active tab */}
         {activeTab === 'overview' ? (
           <>
@@ -472,6 +416,8 @@ export default function ParentDashboard() {
             <StudentList
               students={students}
               teachers={teachers}
+              sessions={sessions}
+              progress={dashboardStats.studentProgress}
               onAddStudent={() => setShowCreateStudentModal(true)}
               onEditStudent={handleEditStudent}
               onDeleteStudent={handleDeleteStudent}

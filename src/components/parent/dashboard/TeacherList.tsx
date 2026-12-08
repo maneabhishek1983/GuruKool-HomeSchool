@@ -1,25 +1,10 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { QrCode, Trash2, UserPlus } from 'lucide-react';
 import { TeacherProfile } from '@/types';
 import TeacherInvite from '@/components/parent/TeacherInvite';
-import {
-  LiquidButton,
-  SectionTitle,
-} from '@/components/layouts/LiquidLearningLayout';
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
+const STROKE = 1.75;
 
 interface TeacherListProps {
   teachers: TeacherProfile[];
@@ -35,138 +20,103 @@ export default function TeacherList({
   onDeleteTeacher,
 }: TeacherListProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.4 }}
-      className="mb-8"
-    >
-      <div className="flex items-center justify-between mb-6">
-        <SectionTitle subtitle="Manage your teaching team">
-          Your Teachers
-        </SectionTitle>
-        {teachers.length > 0 && (
-          <LiquidButton
-            variant="secondary"
-            size="sm"
-            icon={
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
-            }
-            onClick={onAddTeacher}
-          >
-            Add Teacher
-          </LiquidButton>
-        )}
-      </div>
+    <section className="mb-10" aria-labelledby="tutors-heading">
+      <h2
+        id="tutors-heading"
+        className="mb-4 font-display text-xl font-bold text-gk-ink"
+      >
+        Tutors
+      </h2>
 
       {teachers.length === 0 ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl p-12 text-center border border-slate-200/50"
-        >
-          <div className="w-20 h-20 bg-gradient-to-br from-violet-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg
-              className="w-10 h-10 text-violet-600"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-              />
-            </svg>
-          </div>
-          <h3 className="text-xl font-bold text-slate-900 mb-2">
-            No Teachers Yet
-          </h3>
-          <p className="text-slate-600 mb-6 max-w-md mx-auto">
-            Add teacher profiles to provide specialized instruction for your
-            students.
+        <div className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-10 text-center">
+          <p className="font-display text-lg font-bold text-gk-ink">
+            No tutors added yet
           </p>
-          <LiquidButton variant="secondary" size="lg" onClick={onAddTeacher}>
-            Add Your First Teacher
-          </LiquidButton>
-        </motion.div>
+          <p className="mx-auto mt-2 max-w-md text-gk-muted">
+            Add a tutor, then send them an invitation so they can check in at
+            your home.
+          </p>
+          <button
+            type="button"
+            onClick={onAddTeacher}
+            className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gk-brand px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover"
+          >
+            <UserPlus size={18} strokeWidth={STROKE} aria-hidden="true" />
+            Add tutor
+          </button>
+        </div>
       ) : (
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-        >
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {teachers.map(teacher => (
-            <motion.div
+            <article
               key={teacher.id}
-              variants={itemVariants}
-              whileHover={{ y: -4 }}
-              className="bg-white/90 backdrop-blur-xl rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 border border-slate-200/50"
+              className="flex flex-col gap-4 rounded-2xl border border-gk-line bg-white p-6"
             >
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center space-x-3">
-                  <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-violet-500/25">
-                    {teacher.name.charAt(0)}
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-slate-900">
-                      {teacher.name}
-                    </h3>
-                    <p className="text-sm text-slate-600">{teacher.email}</p>
-                  </div>
-                </div>
-              </div>
-              <div className="space-y-2 mb-4">
-                <div className="text-sm">
-                  <p className="text-slate-600 font-medium">Subjects:</p>
-                  <p className="text-slate-900">
-                    {teacher.subjects.join(', ')}
+              <div className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-slate-100 font-display font-bold text-gk-ink"
+                >
+                  {teacher.name.charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="truncate font-semibold text-gk-ink">
+                    {teacher.name}
+                  </h3>
+                  <p className="truncate text-sm text-gk-muted">
+                    {teacher.email}
                   </p>
                 </div>
+              </div>
+
+              <dl className="grid gap-2 text-sm">
+                {teacher.subjects.length > 0 && (
+                  <div>
+                    <dt className="text-xs text-gk-muted">Subjects</dt>
+                    <dd className="text-gk-ink">
+                      {teacher.subjects.join(', ')}
+                    </dd>
+                  </div>
+                )}
                 {teacher.hourlyRate ? (
-                  <div className="text-sm">
-                    <p className="text-slate-600 font-medium">Rate:</p>
-                    <p className="text-slate-900">${teacher.hourlyRate}/hour</p>
+                  <div>
+                    <dt className="text-xs text-gk-muted">Rate</dt>
+                    <dd className="tabular text-gk-ink">
+                      {teacher.hourlyRate} an hour
+                    </dd>
                   </div>
                 ) : null}
-              </div>
+              </dl>
+
               <TeacherInvite
                 teacherId={teacher.id}
                 teacherName={teacher.name}
                 hasAccount={Boolean(teacher.userId)}
               />
-              <div className="flex space-x-2">
+
+              <div className="mt-auto flex gap-2">
                 <button
+                  type="button"
                   onClick={() => onViewQRCodes(teacher)}
-                  className="flex-1 px-3 py-2 bg-sky-50 text-sky-600 rounded-lg hover:bg-sky-100 transition-colors text-sm font-medium"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-gk-line text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
                 >
-                  View QR
+                  <QrCode size={18} strokeWidth={STROKE} aria-hidden="true" />
+                  QR codes
                 </button>
                 <button
+                  type="button"
                   onClick={() => onDeleteTeacher(teacher.id)}
-                  className="px-3 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors text-sm font-medium"
+                  aria-label={`Remove ${teacher.name}`}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-gk-line text-gk-muted transition-colors duration-150 hover:bg-gk-err-bg hover:text-gk-err-fg"
                 >
-                  Delete
+                  <Trash2 size={18} strokeWidth={STROKE} aria-hidden="true" />
                 </button>
               </div>
-            </motion.div>
+            </article>
           ))}
-        </motion.div>
+        </div>
       )}
-    </motion.div>
+    </section>
   );
 }

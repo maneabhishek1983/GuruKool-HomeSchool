@@ -87,14 +87,14 @@ export default function FaceRecognitionSetting({
         : 'Not set up';
 
   return (
-    <div className="mt-3 rounded-xl border border-slate-200 bg-white/80 p-3 text-sm">
+    <div className="rounded-xl border border-gk-line bg-gk-canvas p-3 text-sm">
       <button
         type="button"
         onClick={() => setIsOpen(o => !o)}
         className="flex w-full items-center justify-between text-left"
         aria-expanded={isOpen}
       >
-        <span className="font-medium text-slate-800">🙂 Face check-in</span>
+        <span className="font-medium text-slate-800">Face check-in</span>
         <span
           className={
             status?.hasEnrollment ? 'text-green-700' : 'text-slate-500'
@@ -129,7 +129,7 @@ export default function FaceRecognitionSetting({
               type="button"
               disabled={!availability.canUseFaceRecognition || busy}
               onClick={() => setEnrolling(true)}
-              className="rounded-lg bg-primary-600 px-3 py-2 font-medium text-white hover:bg-primary-700 disabled:bg-slate-300"
+              className="rounded-lg bg-gk-brand px-3 py-2 font-medium text-white hover:bg-gk-brand-hover disabled:bg-slate-300"
             >
               {status?.hasEnrollment ? 'Redo face set-up' : 'Set up face'}
             </button>
