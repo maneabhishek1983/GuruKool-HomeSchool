@@ -110,6 +110,15 @@ export function dualEyeEAR(landmarks: readonly Point2D[]): number | null {
 
 type EyeState = 'OPEN' | 'CLOSING' | 'OPENING';
 
+/** Open-eye frames kept to learn this person's usual eye openness. */
+const BASELINE_FRAMES = 8;
+/** Frames needed before the person's own value is used. */
+const MIN_BASELINE_FRAMES = 4;
+/** Below this share of the usual value the eyes count as closing. */
+const RELATIVE_CLOSED = 0.78;
+/** Above this share of the usual value the eyes count as open again. */
+const RELATIVE_OPEN = 0.9;
+
 /**
  * Streaming blink detector. Feed it frames; it emits `blinkedThisFrame: true`
  * exactly once at the moment a complete blink (open → closed → open) is
@@ -119,6 +128,13 @@ export class BlinkDetector {
   private state: EyeState = 'OPEN';
   private closedFrames = 0;
   private totalBlinks = 0;
+  /**
+   * Recent eye-openness values while the eyes were open. Eyes differ: some
+   * people's open eyes measure under the fixed "open" level, so their blink
+   * was never seen to finish. A blink also counts as a clear drop from, and
+   * return to, this person's own usual value.
+   */
+  private openHistory: number[] = [];
   readonly config: LivenessConfig;
 
   constructor(config: Partial<LivenessConfig> = {}) {
@@ -144,9 +160,22 @@ export class BlinkDetector {
 
     const { closedThreshold, openThreshold, minClosedFrames, maxClosedFrames } =
       this.config;
+    const baseline = this.baseline();
+    const isClosed =
+      ear < closedThreshold ||
+      (baseline !== null && ear < baseline * RELATIVE_CLOSED);
+    const isOpen =
+      ear > openThreshold ||
+      (baseline !== null && ear > baseline * RELATIVE_OPEN);
 
     if (this.state === 'OPEN') {
-      if (ear < closedThreshold) {
+      if (!isClosed) {
+        this.openHistory.push(ear);
+        if (this.openHistory.length > BASELINE_FRAMES) {
+          this.openHistory.shift();
+        }
+      }
+      if (isClosed) {
         this.state = 'CLOSING';
         this.closedFrames = 1;
       }
@@ -154,7 +183,7 @@ export class BlinkDetector {
     }
 
     if (this.state === 'CLOSING') {
-      if (ear < closedThreshold) {
+      if (isClosed) {
         this.closedFrames += 1;
         if (this.closedFrames > maxClosedFrames) {
           // Eyes closed too long — drowsy or non-blink; reset.
@@ -163,7 +192,7 @@ export class BlinkDetector {
         }
         return false;
       }
-      if (ear > openThreshold) {
+      if (isOpen) {
         // Re-opened. Confirm blink if it was closed long enough.
         const wasValid = this.closedFrames >= minClosedFrames;
         this.state = 'OPEN';
@@ -182,6 +211,15 @@ export class BlinkDetector {
     return false;
   }
 
+  /** Middle value of the recent open-eye values, once there are enough. */
+  private baseline(): number | null {
+    if (this.openHistory.length < MIN_BASELINE_FRAMES) {
+      return null;
+    }
+    const sorted = [...this.openHistory].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)] ?? null;
+  }
+
   get blinks(): number {
     return this.totalBlinks;
   }
@@ -191,6 +229,7 @@ export class BlinkDetector {
     this.state = 'OPEN';
     this.closedFrames = 0;
     this.totalBlinks = 0;
+    this.openHistory = [];
   }
 }
 

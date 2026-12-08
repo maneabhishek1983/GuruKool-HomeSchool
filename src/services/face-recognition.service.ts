@@ -77,6 +77,32 @@ export class FaceRecognitionService {
     }
   }
 
+  private frameCanvas: HTMLCanvasElement | null = null;
+
+  /** Copies the video's current picture onto a reused canvas. */
+  private copyFrame(video: HTMLVideoElement): HTMLCanvasElement | null {
+    const width = video.videoWidth;
+    const height = video.videoHeight;
+    // readyState 2 (HAVE_CURRENT_DATA) means a picture is there to copy.
+    if (!width || !height || video.readyState < 2) {
+      return null;
+    }
+    if (!this.frameCanvas) {
+      this.frameCanvas = document.createElement('canvas');
+    }
+    const canvas = this.frameCanvas;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return null;
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    return canvas;
+  }
+
   /** Runs each network once on a small blank picture; errors are ignored. */
   private async warmUp(): Promise<void> {
     try {
@@ -186,9 +212,16 @@ export class FaceRecognitionService {
     }
 
     try {
-      // Detect face with landmarks and descriptor
+      // Read the current camera picture from a canvas, never the video
+      // itself: face-api waits for a "load" event when a video is not fully
+      // ready (readyState < 3), and a video never fires one, so the scan
+      // hung for good – on iPhone a live camera often sits at readyState 2.
+      const frame = this.copyFrame(videoElement);
+      if (!frame) {
+        return null;
+      }
       const detection = await faceapi
-        .detectSingleFace(videoElement, DETECTION_OPTIONS)
+        .detectSingleFace(frame, DETECTION_OPTIONS)
         .withFaceLandmarks()
         .withFaceDescriptor();
 

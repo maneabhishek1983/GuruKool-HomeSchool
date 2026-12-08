@@ -243,3 +243,28 @@ describe('detectBlinkInSequence', () => {
     expect(detectBlinkInSequence([null, null, null])).toBe(false);
   });
 });
+
+describe('BlinkDetector – eyes that measure narrower than the fixed levels', () => {
+  it('sees a blink by someone whose open eyes measure 0.23 (under the 0.25 "open" level)', () => {
+    const detector = new BlinkDetector();
+    const fired = [0.23, 0.24, 0.23, 0.23, 0.24, 0.15, 0.23, 0.23].map(ear =>
+      detector.push(ear)
+    );
+    expect(fired.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('sees a partial blink: a clear drop from this person’s usual value and back', () => {
+    const detector = new BlinkDetector();
+    // Usual 0.30; the frame caught mid-blink reads 0.22 (above 0.21).
+    const fired = [0.3, 0.31, 0.3, 0.29, 0.3, 0.22, 0.3].map(ear =>
+      detector.push(ear)
+    );
+    expect(fired.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('does not fire on small jitter around the usual value (a still photo)', () => {
+    const detector = new BlinkDetector();
+    const jitter = [0.24, 0.23, 0.25, 0.24, 0.22, 0.24, 0.23, 0.25, 0.22, 0.24];
+    expect(jitter.some(ear => detector.push(ear))).toBe(false);
+  });
+});
