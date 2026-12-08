@@ -177,7 +177,7 @@ export class TeacherQRService {
         .from('students')
         .select('id')
         .eq('parent_id', parentId)
-        .contains('assigned_teachers', [teacherId]);
+        .contains('assigned_teachers', JSON.stringify([teacherId]));
 
       if (error || !students || students.length === 0) {
         return;

@@ -52,6 +52,15 @@ class Query implements PromiseLike<Result<Row[] | Row | null>> {
     this.filters.push(row => row[column] === value);
     return this;
   }
+  /** JSON containment, as PostgREST does for a jsonb column given a JSON string. */
+  contains(column: string, value: string) {
+    const wanted = JSON.parse(value) as unknown[];
+    this.filters.push(row => {
+      const cell = row[column];
+      return Array.isArray(cell) && wanted.every(item => cell.includes(item));
+    });
+    return this;
+  }
   in(column: string, values: unknown[]) {
     this.filters.push(row => values.includes(row[column]));
     return this;
