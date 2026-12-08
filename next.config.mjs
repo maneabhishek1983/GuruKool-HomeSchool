@@ -8,6 +8,11 @@ const __dirname = path.dirname(__filename);
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The version baked into this build, so an open page can tell when a
+  // newer one has been deployed (see UpdateBanner).
+  env: {
+    NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA || 'local',
+  },
   poweredByHeader: false,
   // Add webpack configuration to handle missing modules and path aliases
   webpack: (config, { isServer }) => {
@@ -48,7 +53,11 @@ const nextConfig = {
 
     return [
       // A page-level redirect() here crashed the client (React error 310).
-      { source: '/signup', destination: '/login?mode=signup', permanent: false },
+      {
+        source: '/signup',
+        destination: '/login?mode=signup',
+        permanent: false,
+      },
       // The first-run setup page offered admin creation to any visitor.
       { source: '/setup', destination: '/login', permanent: false },
       ...(isProd
@@ -62,7 +71,6 @@ const nextConfig = {
   },
 
   async headers() {
-
     const scriptSrc = [
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://vercel.live https://*.vercel.app https://cdn.jsdelivr.net",
     ];
@@ -98,8 +106,14 @@ const nextConfig = {
       { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'origin-when-cross-origin' },
-      { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), payment=()' },
-      { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(self), microphone=(), geolocation=(self), payment=()',
+      },
+      {
+        key: 'Strict-Transport-Security',
+        value: 'max-age=63072000; includeSubDomains; preload',
+      },
       { key: 'X-DNS-Prefetch-Control', value: 'on' },
     ];
 
