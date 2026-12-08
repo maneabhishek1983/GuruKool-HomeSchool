@@ -15,9 +15,16 @@ import {
 // Validation schema for QR code scanning
 const scanQRSchema = z.object({
   qrData: z.string().min(3, 'QR code data is required').max(4000),
-  sessionType: z.enum(['sign_in', 'sign_out'], {
-    errorMap: () => ({ message: 'Session type must be sign_in or sign_out' }),
-  }),
+  // 'auto' (the default): check in, or check out of the session that is
+  // open with this family. The server decides from its own records, so a
+  // screen showing out-of-date state cannot pick the wrong action.
+  sessionType: z
+    .enum(['sign_in', 'sign_out', 'auto'], {
+      errorMap: () => ({
+        message: 'Session type must be sign_in, sign_out or auto',
+      }),
+    })
+    .default('auto'),
   location: z
     .object({
       latitude: z.number().min(-90).max(90).optional(),
@@ -128,7 +135,8 @@ export const POST = withRateLimit({
         );
       }
 
-      const { qrData, sessionType, location, subject, notes } = validation.data;
+      const { qrData, location, subject, notes } = validation.data;
+      let sessionType = validation.data.sessionType;
       const db = getSupabaseAdmin() as unknown as SupabaseClient;
 
       const qrCode = await lookUpQRCode(db, qrData);
@@ -165,6 +173,10 @@ export const POST = withRateLimit({
         db,
         teachers.map(t => t.id)
       );
+
+      if (sessionType === 'auto') {
+        sessionType = open ? 'sign_out' : 'sign_in';
+      }
 
       let session;
       if (sessionType === 'sign_in') {
@@ -227,7 +239,11 @@ export const POST = withRateLimit({
         {
           success: true,
           session,
-          message: `Successfully ${sessionType === 'sign_in' ? 'checked in' : 'checked out'}`,
+          action: sessionType === 'sign_in' ? 'check_in' : 'check_out',
+          message:
+            sessionType === 'sign_in'
+              ? 'Checked in'
+              : `Checked out. ${session.duration_minutes ?? 0} minutes recorded.`,
         },
         { status: 200 }
       );

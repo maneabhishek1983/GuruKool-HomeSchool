@@ -60,6 +60,9 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
     null
   );
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState(
+    'Session recorded successfully'
+  );
   const [activeSession, setActiveSession] = useState<{
     id: string;
     studentId: string;
@@ -176,14 +179,14 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
     setError(null);
 
     try {
-      const action = activeSession ? 'sign_out' : 'sign_in';
-
+      // The server checks in, or checks out of the open session, from its
+      // own records.
       const response = await fetch('/api/teacher-sessions/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrData: data,
-          sessionType: action,
+          sessionType: 'auto',
         }),
       });
 
@@ -195,9 +198,10 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
 
       setStep('success');
       await checkActiveSession();
+      setSuccessMessage(result.message || 'Session recorded successfully');
       onSuccess?.(
         result.session.id,
-        action === 'sign_in' ? 'check_in' : 'check_out'
+        result.action === 'check_out' ? 'check_out' : 'check_in'
       );
 
       setTimeout(() => resetFlow(), 3000);
@@ -234,6 +238,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
       }
 
       setStep('success');
+      setSuccessMessage(data.message || 'Session recorded successfully');
       await checkActiveSession();
       onSuccess?.(data.sessionId, action);
 
@@ -289,6 +294,9 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                 Student:{' '}
                 {students.find(s => s.id === activeSession.studentId)?.name ||
                   'Unknown'}
+              </p>
+              <p className="text-sm text-green-700 mt-1">
+                To check out, scan the parent&apos;s QR code again.
               </p>
             </div>
           </div>
@@ -743,7 +751,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
               <h3 className="text-2xl font-bold text-green-800 mb-2">
                 Success!
               </h3>
-              <p className="text-neutral-600">Session recorded successfully</p>
+              <p className="text-neutral-600">{successMessage}</p>
             </motion.div>
           )}
 
