@@ -157,12 +157,27 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
   const framesRef = useRef<FaceDetectionResult[]>([]);
   const lastFrameAt = useRef(0);
   const sendingRef = useRef(false);
+  const [framesTaken, setFramesTaken] = useState(0);
   useEffect(() => {
     if (step === 'scanning') {
       framesRef.current = [];
       sendingRef.current = false;
+      setFramesTaken(0);
     }
   }, [step]);
+
+  // Load the face models as soon as this screen opens, so the first scan
+  // does not wait for the download.
+  useEffect(() => {
+    if (!canUseFaceRecognition) {
+      return;
+    }
+    void import('@/services/face-recognition.service')
+      .then(({ FaceRecognitionService }) =>
+        FaceRecognitionService.getInstance().loadModels()
+      )
+      .catch(() => undefined);
+  }, [canUseFaceRecognition]);
 
   // Handle face detection
   const handleFaceDetected = useCallback(
@@ -182,11 +197,12 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
         return;
       }
       const now = Date.now();
-      if (now - lastFrameAt.current < 250) {
+      if (now - lastFrameAt.current < 120) {
         return;
       }
       lastFrameAt.current = now;
       framesRef.current = [...framesRef.current, frame];
+      setFramesTaken(framesRef.current.length);
       if (framesRef.current.length < VERIFY_FRAMES) {
         return;
       }
@@ -599,9 +615,21 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                   <h3 className="text-lg font-semibold text-neutral-900">
                     Verify: {selectedStudent.name}
                   </h3>
-                  <p className="text-sm text-neutral-500">
-                    Position student's face in frame
-                  </p>
+                  <ol className="mt-1 space-y-0.5 text-sm text-neutral-600">
+                    <li>1. Hold the phone at the child&apos;s eye level.</li>
+                    <li>
+                      2. Ask them to <strong>blink</strong>, or turn their head
+                      a little and back.
+                    </li>
+                    <li>
+                      3. Then <strong>look at the camera and keep still</strong>{' '}
+                      for a second
+                      {framesTaken > 0
+                        ? ` (${Math.min(framesTaken, VERIFY_FRAMES)} of ${VERIFY_FRAMES})`
+                        : ''}
+                      .
+                    </li>
+                  </ol>
                 </div>
                 <button
                   onClick={switchToQRFallback}

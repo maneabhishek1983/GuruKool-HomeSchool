@@ -41,9 +41,9 @@ const MAX_VIEW_DISTANCE = 0.5;
 type Pose = 'front' | 'side' | 'other_side';
 
 const POSE_PROMPT: Record<Pose, string> = {
-  front: 'Look straight at the camera and hold still',
-  side: 'Now turn your head slowly to one side',
-  other_side: 'And slowly to the other side',
+  front: 'Look at the camera and keep still, like a photo',
+  side: 'Now slowly turn your head a little to one side, like looking at a door',
+  other_side: 'And now a little to the other side',
 };
 
 function averageDescriptors(samples: number[][]): number[] {
@@ -400,7 +400,8 @@ export function FaceEnrollment({
                 Step {pose === 'front' ? 1 : pose === 'side' ? 2 : 3} of 3:{' '}
                 <strong>{POSE_PROMPT[pose]}</strong>
                 <br />
-                If the camera says &quot;Blink slowly&quot;, blink once first.
+                Start with a blink (or a small head turn) when the camera asks.
+                No need to look up or down. Takes about 10 seconds.
               </p>
               {pose !== 'front' && (
                 <div className="mt-3" aria-hidden="true">
