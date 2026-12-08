@@ -15,6 +15,11 @@ import type { FaceDetectionResult } from '@/types';
 const MODEL_URL = '/models/face-api';
 
 // Detection options for optimal performance
+export interface DetectOptions {
+  /** false: face and landmarks only, no descriptor (faster). Default true. */
+  withDescriptor?: boolean;
+}
+
 const DETECTION_OPTIONS = new faceapi.SsdMobilenetv1Options({
   minConfidence: 0.5,
   maxResults: 1, // Only detect one face
@@ -205,7 +210,8 @@ export class FaceRecognitionService {
    * @returns Face detection result or null if no face detected
    */
   async detectFace(
-    videoElement: HTMLVideoElement
+    videoElement: HTMLVideoElement,
+    options: DetectOptions = {}
   ): Promise<FaceDetectionResult | null> {
     if (!this.modelsLoaded) {
       throw new Error('Models not loaded. Call loadModels() first.');
@@ -220,6 +226,32 @@ export class FaceRecognitionService {
       if (!frame) {
         return null;
       }
+      // Without the descriptor (the slowest step) a frame takes about half
+      // as long, so the scanner looks often enough to catch a blink.
+      if (options.withDescriptor === false) {
+        const quick = await faceapi
+          .detectSingleFace(frame, DETECTION_OPTIONS)
+          .withFaceLandmarks();
+        if (!quick) {
+          return null;
+        }
+        const quickBox = quick.detection.box;
+        return {
+          descriptor: [],
+          boundingBox: {
+            x: quickBox.x,
+            y: quickBox.y,
+            width: quickBox.width,
+            height: quickBox.height,
+          },
+          qualityScore: this.calculateQualityScore(
+            quick.detection,
+            videoElement
+          ),
+          landmarks: quick.landmarks,
+        };
+      }
+
       const detection = await faceapi
         .detectSingleFace(frame, DETECTION_OPTIONS)
         .withFaceLandmarks()
