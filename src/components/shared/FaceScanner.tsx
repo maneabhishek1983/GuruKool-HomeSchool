@@ -115,6 +115,7 @@ export function FaceScanner({
   const loopGenRef = useRef(0);
   /** Frames in a row with no face; a moment's miss (turning the head) is fine. */
   const missedFramesRef = useRef(0);
+  const detectionErrorReportedRef = useRef(false);
 
   // Memoize error handler to prevent infinite re-render loop.
   // Without this, a new function reference is created every render,
@@ -141,6 +142,55 @@ export function FaceScanner({
   } = useFaceRecognition({
     onError: handleModelError,
   });
+
+  /**
+   * Tells the server, without any image or face data, what state the camera
+   * is in when no face has been found for a while, so problems on a phone
+   * show up in the logs.
+   */
+  const reportScannerState = useCallback(
+    (reason: string, extra?: Record<string, unknown>) => {
+      try {
+        const video = videoRef.current;
+        const track = streamRef.current?.getVideoTracks()[0];
+        const settings = track?.getSettings();
+        void fetch('/api/client-diagnostics', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({
+            area: 'face-scanner',
+            reason,
+            mode,
+            video: video
+              ? {
+                  w: video.videoWidth,
+                  h: video.videoHeight,
+                  readyState: video.readyState,
+                  paused: video.paused,
+                  clientW: video.clientWidth,
+                  clientH: video.clientHeight,
+                }
+              : null,
+            track: track
+              ? {
+                  readyState: track.readyState,
+                  muted: track.muted,
+                  enabled: track.enabled,
+                  width: settings?.width,
+                  height: settings?.height,
+                  frameRate: settings?.frameRate,
+                }
+              : null,
+            ...extra,
+          }),
+        }).catch(() => undefined);
+      } catch {
+        // diagnostics must never break the scanner
+      }
+    },
+    [mode]
+  );
 
   const markCameraReady = useCallback(() => {
     const video = videoRef.current;
@@ -190,34 +240,24 @@ export function FaceScanner({
         videoRef.current.setAttribute('webkit-playsinline', 'true');
         videoRef.current.srcObject = stream;
 
-        // Wait for video metadata to load before playing
-        // Mobile browsers need this - they won't play until stream is ready
+        // Start playback first: iOS may not load the stream's metadata until
+        // the video plays, so waiting for metadata before play() could hang
+        // until the timeout while the picture was already showing.
+        const video = videoRef.current;
+        video.play().catch(() => undefined);
         await new Promise<void>((resolve, reject) => {
-          const video = videoRef.current!;
-          const timeoutId = setTimeout(() => {
-            reject(new Error('Camera stream timed out. Please try again.'));
-          }, 10000);
-
-          video.onloadedmetadata = () => {
-            clearTimeout(timeoutId);
-            resolve();
-          };
-
-          // If already loaded (e.g., desktop), resolve immediately
-          if (video.readyState >= 1) {
-            clearTimeout(timeoutId);
-            resolve();
-          }
+          const started = Date.now();
+          const poll = setInterval(() => {
+            if (video.videoWidth > 0) {
+              clearInterval(poll);
+              resolve();
+            } else if (Date.now() - started > 10000) {
+              clearInterval(poll);
+              reject(new Error('Camera stream timed out. Please try again.'));
+            }
+          }, 100);
         });
-
-        // iOS can leave play() pending even while the picture shows, which
-        // used to strand the scanner on "Requesting camera access...".
-        // Don't wait on it: the watchdog below marks the camera ready as soon
-        // as frames arrive.
-        videoRef.current.play().catch(() => undefined);
-        if (videoRef.current.videoWidth > 0) {
-          markCameraReady();
-        }
+        markCameraReady();
       }
     } catch (err) {
       console.error('[FaceScanner] Camera error:', err);
@@ -292,6 +332,13 @@ export function FaceScanner({
         return;
       }
       lastDetectionRef.current = now;
+
+      // iOS can pause an inline camera video (for example when a dialog opens
+      // over it); a paused video keeps showing its last frame but gives
+      // nothing new to detect.
+      if (videoRef.current.paused) {
+        videoRef.current.play().catch(() => undefined);
+      }
 
       try {
         const detection = await detectFace(videoRef.current);
@@ -368,6 +415,9 @@ export function FaceScanner({
             // by one person cannot vouch for whoever appears next. A frame or
             // two lost while the head turns does not count.
             missedFramesRef.current += 1;
+            if (missedFramesRef.current === 25) {
+              reportScannerState('no-face-5s');
+            }
             if (livenessRequired) {
               blinkDetectorRef.current.push(null);
               if (missedFramesRef.current >= 6 && livenessRef.current) {
@@ -378,6 +428,13 @@ export function FaceScanner({
         }
       } catch (err) {
         console.error('[FaceScanner] Detection error:', err);
+        if (!detectionErrorReportedRef.current) {
+          detectionErrorReportedRef.current = true;
+          reportScannerState('detection-error', {
+            message:
+              err instanceof Error ? err.message.slice(0, 200) : 'unknown',
+          });
+        }
       }
 
       // Continue loop
