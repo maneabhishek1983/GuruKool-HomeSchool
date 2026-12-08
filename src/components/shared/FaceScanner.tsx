@@ -14,7 +14,12 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useFaceRecognition } from '@/hooks/useFaceRecognition';
 import type { FaceDetectionResult } from '@/types';
-import { BlinkDetector, dualEyeEAR, type Point2D } from '@/lib/face-liveness';
+import {
+  BlinkDetector,
+  dualEyeEAR,
+  estimateYaw,
+  type Point2D,
+} from '@/lib/face-liveness';
 
 /**
  * Liveness defaults to ON in 'verify' mode, OFF in 'enroll' mode.
@@ -85,6 +90,11 @@ export function FaceScanner({
   const cameraStartingRef = useRef(false);
   const canvasDimsRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
   const blinkDetectorRef = useRef<BlinkDetector>(new BlinkDetector());
+  /**
+   * Recent head-turn readings. Children often blink too fast or not on
+   * cue, so a small turn away and back also counts as a live face.
+   */
+  const yawHistoryRef = useRef<{ yaw: number; at: number }[]>([]);
 
   // Resolve liveness requirement: explicit prop > mode default. Env can force-off.
   const livenessRequired =
@@ -327,7 +337,7 @@ export function FaceScanner({
 
       const now = Date.now();
       // Throttle detection to every 200ms for performance
-      if (now - lastDetectionRef.current < 200) {
+      if (now - lastDetectionRef.current < 100) {
         next();
         return;
       }
@@ -391,13 +401,28 @@ export function FaceScanner({
               if (blinkDetectorRef.current.push(ear)) {
                 setLivenessSatisfied(true);
               }
+              // Or: head turned at least a little to one side and back to
+              // the middle within about two seconds.
+              const yaw = positions ? estimateYaw(positions) : null;
+              if (yaw !== null && !livenessRef.current) {
+                const recent = [
+                  ...yawHistoryRef.current.filter(h => now - h.at < 2000),
+                  { yaw, at: now },
+                ];
+                yawHistoryRef.current = recent;
+                const furthest = Math.max(...recent.map(h => Math.abs(h.yaw)));
+                if (furthest >= 0.1 && Math.abs(yaw) <= 0.05) {
+                  setLivenessSatisfied(true);
+                  yawHistoryRef.current = [];
+                }
+              }
             }
 
             missedFramesRef.current = 0;
 
             // Update status — liveness instructions take priority over quality hints.
             if (livenessRequired && !livenessRef.current) {
-              setStatusMessage('Blink slowly to confirm liveness');
+              setStatusMessage('Blink, or turn your head a little and back');
             } else {
               setStatusMessage(quality.message);
             }
@@ -420,6 +445,7 @@ export function FaceScanner({
             }
             if (livenessRequired) {
               blinkDetectorRef.current.push(null);
+              yawHistoryRef.current = [];
               if (missedFramesRef.current >= 6 && livenessRef.current) {
                 setLivenessSatisfied(false);
               }
