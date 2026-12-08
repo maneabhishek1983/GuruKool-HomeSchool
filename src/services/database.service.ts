@@ -134,6 +134,27 @@ export interface DatabaseTeacher {
   updated_at: string;
 }
 
+const STUDENT_PREFERENCE_FIELDS = [
+  'learningStyle',
+  'specialNeeds',
+  'interests',
+  'selectedSubjects',
+  'selectedSocialization',
+  'selectedPhysicalEducation',
+  'selectedExtracurricular',
+  'selectedCommunityInvolvement',
+  'selectedSensoryActivities',
+  'selectedWritingActivities',
+  'selectedCommunicationActivities',
+  'selectedSocialActivities',
+  'selectedMotorActivities',
+  'selectedAcademicActivities',
+] as const;
+
+function asList<T = string>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 export class DatabaseService {
   // Student Operations
   static async getStudents(parentId: string): Promise<StudentProfile[]> {
@@ -167,11 +188,7 @@ export class DatabaseService {
         country: studentData.country!,
         grade_level: studentData.grade!,
         grade_system: this.mapCountryToGradeSystem(studentData.country!),
-        learning_preferences: {
-          learning_style: studentData.learningStyle,
-          special_needs: studentData.specialNeeds,
-          interests: studentData.interests,
-        },
+        learning_preferences: this.toLearningPreferences(studentData),
         academic_standards: studentData.academicStandard,
         assigned_teachers: studentData.assignedTeachers || [],
         teacher_notes: studentData.teacherNotes || '',
@@ -214,12 +231,10 @@ export class DatabaseService {
       if (updates.grade) {
         dbUpdates.grade_level = updates.grade;
       }
-      if (updates.learningStyle || updates.specialNeeds || updates.interests) {
-        dbUpdates.learning_preferences = {
-          learning_style: updates.learningStyle,
-          special_needs: updates.specialNeeds,
-          interests: updates.interests,
-        };
+      if (
+        STUDENT_PREFERENCE_FIELDS.some(field => updates[field] !== undefined)
+      ) {
+        dbUpdates.learning_preferences = this.toLearningPreferences(updates);
       }
       if (updates.academicStandard) {
         dbUpdates.academic_standards = updates.academicStandard;
@@ -241,9 +256,7 @@ export class DatabaseService {
         query = query.eq('parent_id', parentId);
       }
 
-      const { data, error } = await query
-        .select()
-        .single();
+      const { data, error } = await query.select().single();
 
       if (error) {
         throw error;
@@ -256,12 +269,12 @@ export class DatabaseService {
     }
   }
 
-  static async deleteStudent(studentId: string, parentId?: string): Promise<boolean> {
+  static async deleteStudent(
+    studentId: string,
+    parentId?: string
+  ): Promise<boolean> {
     try {
-      let query = supabase
-        .from('students')
-        .delete()
-        .eq('id', studentId);
+      let query = supabase.from('students').delete().eq('id', studentId);
 
       // Enforce parent data isolation when parentId is provided
       if (parentId) {
@@ -435,9 +448,36 @@ export class DatabaseService {
   }
 
   // Helper methods
+  /**
+   * Everything the student form records beyond the fixed columns, kept in
+   * the learning_preferences JSON so it loads back when the form reopens.
+   */
+  private static toLearningPreferences(
+    profile: Partial<StudentProfile>
+  ): Record<string, unknown> {
+    return {
+      learning_style: profile.learningStyle ?? '',
+      special_needs: profile.specialNeeds ?? '',
+      interests: profile.interests ?? '',
+      selectedSubjects: profile.selectedSubjects ?? [],
+      selectedSocialization: profile.selectedSocialization ?? [],
+      selectedPhysicalEducation: profile.selectedPhysicalEducation ?? [],
+      selectedExtracurricular: profile.selectedExtracurricular ?? [],
+      selectedCommunityInvolvement: profile.selectedCommunityInvolvement ?? [],
+      selectedSensoryActivities: profile.selectedSensoryActivities ?? [],
+      selectedWritingActivities: profile.selectedWritingActivities ?? [],
+      selectedCommunicationActivities:
+        profile.selectedCommunicationActivities ?? [],
+      selectedSocialActivities: profile.selectedSocialActivities ?? [],
+      selectedMotorActivities: profile.selectedMotorActivities ?? [],
+      selectedAcademicActivities: profile.selectedAcademicActivities ?? [],
+    };
+  }
+
   private static mapDatabaseStudentToProfile(
     dbStudent: DatabaseStudent
   ): StudentProfile {
+    const prefs = (dbStudent.learning_preferences ?? {}) as Record<string, any>;
     return {
       id: dbStudent.id,
       name: dbStudent.name,
@@ -445,20 +485,22 @@ export class DatabaseService {
       grade: dbStudent.grade_level,
       country: dbStudent.country as any,
       academicStandard: dbStudent.academic_standards,
-      selectedSubjects: [],
-      selectedSocialization: [],
-      selectedPhysicalEducation: [],
-      selectedExtracurricular: [],
-      selectedCommunityInvolvement: [],
-      selectedSensoryActivities: [],
-      selectedWritingActivities: [],
-      selectedCommunicationActivities: [],
-      selectedSocialActivities: [],
-      selectedMotorActivities: [],
-      selectedAcademicActivities: [],
-      learningStyle: dbStudent.learning_preferences?.learning_style || '',
-      specialNeeds: dbStudent.learning_preferences?.special_needs || '',
-      interests: dbStudent.learning_preferences?.interests || '',
+      selectedSubjects: asList(prefs.selectedSubjects),
+      selectedSocialization: asList(prefs.selectedSocialization),
+      selectedPhysicalEducation: asList(prefs.selectedPhysicalEducation),
+      selectedExtracurricular: asList(prefs.selectedExtracurricular),
+      selectedCommunityInvolvement: asList(prefs.selectedCommunityInvolvement),
+      selectedSensoryActivities: asList(prefs.selectedSensoryActivities),
+      selectedWritingActivities: asList(prefs.selectedWritingActivities),
+      selectedCommunicationActivities: asList(
+        prefs.selectedCommunicationActivities
+      ),
+      selectedSocialActivities: asList(prefs.selectedSocialActivities),
+      selectedMotorActivities: asList(prefs.selectedMotorActivities),
+      selectedAcademicActivities: asList(prefs.selectedAcademicActivities),
+      learningStyle: prefs.learning_style || '',
+      specialNeeds: prefs.special_needs || '',
+      interests: prefs.interests || '',
       assignedTeachers: dbStudent.assigned_teachers || [],
       teacherNotes: dbStudent.teacher_notes || '',
       parentId: dbStudent.parent_id,
