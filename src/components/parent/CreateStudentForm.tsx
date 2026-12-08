@@ -297,20 +297,22 @@ export default function CreateStudentForm({
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateForm()) {
+    // Use the errors just found: the `errors` state has not updated yet, so
+    // reading it here sent nothing and left the button looking dead.
+    const found = validateForm();
+    if (Object.keys(found).length === 0) {
       onSubmit(formData);
-    } else {
-      // If validation fails and we're on the last step, go back to the first step with errors
-      if (errors.name || errors.age || errors.country || errors.gradeLevel) {
-        setCurrentStep(1);
-      } else if (errors.subjects) {
-        setCurrentStep(2);
-      }
+      return;
+    }
+    if (found.name || found.age || found.country || found.gradeLevel) {
+      setCurrentStep(1);
+    } else if (found.subjects) {
+      setCurrentStep(2);
     }
   };
 
@@ -1539,6 +1541,14 @@ export default function CreateStudentForm({
       {renderStepIndicator()}
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {Object.keys(errors).length > 0 && (
+          <div
+            role="alert"
+            className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          >
+            Please fix: {Object.values(errors).join(' · ')}
+          </div>
+        )}
         {renderCurrentStep()}
 
         {/* Navigation Buttons */}
@@ -1571,7 +1581,7 @@ export default function CreateStudentForm({
                 whileTap={{ scale: 0.98 }}
                 className="px-6 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
               >
-                Create Profile
+                {initialData?.id ? 'Save changes' : 'Create Profile'}
               </motion.button>
             )}
           </div>
