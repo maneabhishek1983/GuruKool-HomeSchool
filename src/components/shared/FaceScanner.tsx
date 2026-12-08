@@ -91,6 +91,8 @@ export function FaceScanner({
     !LIVENESS_DISABLED_VIA_ENV && (requireLiveness ?? mode === 'verify');
 
   const [cameraReady, setCameraReady] = useState(false);
+  /** The camera's own shape, so the frame shows the whole picture. */
+  const [videoAspect, setVideoAspect] = useState<string | null>(null);
   const [currentDetection, setCurrentDetection] =
     useState<FaceDetectionResult | null>(null);
   const [statusMessage, setStatusMessage] = useState('Initializing...');
@@ -139,6 +141,15 @@ export function FaceScanner({
   } = useFaceRecognition({
     onError: handleModelError,
   });
+
+  const markCameraReady = useCallback(() => {
+    const video = videoRef.current;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      setVideoAspect(`${video.videoWidth} / ${video.videoHeight}`);
+    }
+    setCameraReady(true);
+    setStatusMessage('Camera ready');
+  }, []);
 
   // Start camera (with re-entrancy guard to prevent concurrent getUserMedia calls)
   const startCamera = useCallback(async () => {
@@ -199,9 +210,14 @@ export function FaceScanner({
           }
         });
 
-        await videoRef.current.play();
-        setCameraReady(true);
-        setStatusMessage('Camera ready');
+        // iOS can leave play() pending even while the picture shows, which
+        // used to strand the scanner on "Requesting camera access...".
+        // Don't wait on it: the watchdog below marks the camera ready as soon
+        // as frames arrive.
+        videoRef.current.play().catch(() => undefined);
+        if (videoRef.current.videoWidth > 0) {
+          markCameraReady();
+        }
       }
     } catch (err) {
       console.error('[FaceScanner] Camera error:', err);
@@ -403,6 +419,24 @@ export function FaceScanner({
     };
   }, [enabled, loadModels, startCamera, stopCamera]);
 
+  // Watchdog: frames are arriving but the camera was never marked ready
+  // (a start that stalled or was interrupted) – mark it ready now.
+  useEffect(() => {
+    if (!enabled || cameraReady) {
+      return;
+    }
+    const timer = setInterval(() => {
+      const video = videoRef.current;
+      const live = streamRef.current
+        ?.getTracks()
+        .some(track => track.readyState === 'live');
+      if (video && live && video.videoWidth > 0) {
+        markCameraReady();
+      }
+    }, 700);
+    return () => clearInterval(timer);
+  }, [enabled, cameraReady, markCameraReady]);
+
   // Start detection when ready
   useEffect(() => {
     if (cameraReady && isReady && enabled) {
@@ -495,7 +529,10 @@ export function FaceScanner({
       )}
 
       {/* Video Container */}
-      <div className="relative aspect-[4/3] bg-neutral-900 rounded-xl overflow-hidden">
+      <div
+        className="relative mx-auto aspect-[4/3] max-h-[60vh] max-w-full bg-neutral-900 rounded-xl overflow-hidden"
+        style={videoAspect ? { aspectRatio: videoAspect } : undefined}
+      >
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <video
           ref={videoRef}
