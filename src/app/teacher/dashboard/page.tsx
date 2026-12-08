@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useAuthContext } from '@/lib/authContext';
-import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DataSheetsManager } from '@/components/teacher/DataSheetsManager';
 import { TimesheetManager } from '@/components/teacher/TimesheetManager';
@@ -15,16 +14,9 @@ import { useFaceRecognitionAvailability } from '@/hooks/useFaceRecognitionAvaila
 const FaceCheckIn = React.lazy(
   () => import('@/components/teacher/FaceCheckIn')
 );
-import {
-  LiquidLearningLayout,
-  GlassHeader,
-  GlassStatCard,
-  LiquidButton,
-  SectionTitle,
-} from '@/components/layouts/LiquidLearningLayout';
-import { FloatingActionButton } from '@/design-system/components/interactive/FloatingActionButton';
+import { GlassStatCard } from '@/components/layouts/LiquidLearningLayout';
 import TeacherDashboardHero from '@/components/teacher/TeacherDashboardHero';
-import { Liquid3DOrb } from '@/components/ui/Liquid3DOrb';
+import { useTabParam } from '@/lib/useTabParam';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -41,19 +33,27 @@ const itemVariants = {
 
 type TabId = 'checkin' | 'timesheet' | 'overview' | 'data-sheets' | 'sessions';
 
-const tabs = [
-  { id: 'overview' as TabId, label: 'Overview', icon: '📈' },
-  { id: 'checkin' as TabId, label: 'Check-In/Out', icon: '📍' },
-  { id: 'timesheet' as TabId, label: 'Timesheet Report', icon: '📊' },
-  { id: 'data-sheets' as TabId, label: 'Data Sheets', icon: '📝' },
-  { id: 'sessions' as TabId, label: 'Sessions', icon: '📅' },
-];
+const TAB_IDS = [
+  'overview',
+  'checkin',
+  'timesheet',
+  'data-sheets',
+  'sessions',
+] as const satisfies readonly TabId[];
+
+/** The page heading for each part of the tutor's app. */
+const TAB_TITLES: Record<TabId, string> = {
+  overview: 'Today',
+  checkin: 'Check in or out',
+  timesheet: 'Hours',
+  'data-sheets': 'Lesson notes',
+  sessions: 'Visits',
+};
 
 export default function TeacherDashboard() {
-  const { user, logout } = useAuthContext();
-  const router = useRouter();
+  const { user } = useAuthContext();
   const { canUseFaceRecognition } = useFaceRecognitionAvailability();
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [activeTab, setActiveTab] = useTabParam<TabId>(TAB_IDS, 'overview');
   const [checkInMethod, setCheckInMethod] = useState<'code' | 'device'>('code');
   const [dashboardStats, setDashboardStats] = useState({
     assignedStudents: 0,
@@ -124,209 +124,31 @@ export default function TeacherDashboard() {
   };
 
   // FAB actions for teacher
-  const fabActions = [
-    {
-      id: 'quick-checkin',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      label: 'Quick Check-In',
-      onClick: () => setActiveTab('checkin'),
-      color: 'success' as const,
-    },
-    {
-      id: 'view-timesheet',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-          />
-        </svg>
-      ),
-      label: 'View Timesheet',
-      onClick: () => setActiveTab('timesheet'),
-      color: 'primary' as const,
-    },
-    {
-      id: 'manage-sessions',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-          />
-        </svg>
-      ),
-      label: 'Manage Sessions',
-      onClick: () => setActiveTab('sessions'),
-      color: 'secondary' as const,
-    },
-  ];
 
   if (!user) {
-    return (
-      <LiquidLearningLayout variant="default" gradientTheme="ocean">
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl p-8 border border-slate-200/50"
-          >
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg
-                className="w-8 h-8 text-red-600"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">
-              Access Denied
-            </h1>
-            <p className="text-slate-600 mb-6">
-              Please log in to access the teacher dashboard.
-            </p>
-            <LiquidButton
-              variant="primary"
-              onClick={() => router.push('/login')}
-            >
-              Go to Login
-            </LiquidButton>
-          </motion.div>
-        </div>
-      </LiquidLearningLayout>
-    );
+    return null; // AuthGuard sends signed-out people to sign in
   }
 
   return (
-    <LiquidLearningLayout
-      variant="default"
-      gradientTheme="ocean"
-      showMeshBackground
-    >
-      {/* Glass Header */}
-      <GlassHeader>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
-            <div className="flex items-center space-x-4">
-              <div className="relative w-12 h-12 flex items-center justify-center">
-                <Liquid3DOrb
-                  size="sm"
-                  variant="gradient"
-                  theme="stem"
-                  interactive={true}
-                  className="scale-125"
-                >
-                  <span className="text-xl">👨‍🏫</span>
-                </Liquid3DOrb>
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-teal-500 bg-clip-text text-transparent">
-                  Teacher Dashboard
-                </h1>
-                <p className="text-sm text-slate-600">
-                  Welcome back, {user.name}!
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              {/* Navigation Tabs */}
-              <div className="hidden md:flex bg-white/50 backdrop-blur-sm rounded-xl p-1 border border-slate-200/50">
-                {tabs.map(tab => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 ${
-                      activeTab === tab.id
-                        ? 'bg-white text-blue-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>{tab.icon}</span>
-                    <span>{tab.label}</span>
-                  </button>
-                ))}
-              </div>
-              <LiquidButton
-                variant="primary"
-                onClick={() => {
-                  logout();
-                  router.push('/login');
-                }}
-              >
-                Logout
-              </LiquidButton>
-            </div>
-          </div>
-        </div>
-      </GlassHeader>
-
-      {/* Mobile Tabs */}
-      <div className="md:hidden px-4 py-3 bg-white/50 backdrop-blur-sm border-b border-slate-200/50">
-        <div className="flex space-x-2 overflow-x-auto">
-          {tabs.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-shrink-0 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 ${
-                activeTab === tab.id
-                  ? 'bg-blue-100 text-blue-700'
-                  : 'text-slate-600 hover:text-slate-900 bg-white/50'
-              }`}
-            >
-              <span>{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <>
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Dashboard Hero */}
-        <TeacherDashboardHero
-          teacherName={user.name}
-          activeSessions={dashboardStats.activeSessions}
-          totalHours={dashboardStats.totalHoursThisWeek}
-          {...(upcomingSession ? { upcomingSession } : {})}
-          onCheckIn={() => setActiveTab('checkin')}
-          onViewSchedule={() => setActiveTab('sessions')}
-          className="mb-8"
-        />
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+          {TAB_TITLES[activeTab]}
+        </h1>
+
+        {/* Today: the hero with the check-in button */}
+        {activeTab === 'overview' && (
+          <TeacherDashboardHero
+            teacherName={user.name}
+            activeSessions={dashboardStats.activeSessions}
+            totalHours={dashboardStats.totalHoursThisWeek}
+            {...(upcomingSession ? { upcomingSession } : {})}
+            onCheckIn={() => setActiveTab('checkin')}
+            onViewSchedule={() => setActiveTab('sessions')}
+            className="mb-8"
+          />
+        )}
 
         {hasTeacherProfile === false && (
           <div
@@ -773,14 +595,6 @@ export default function TeacherDashboard() {
           )}
         </AnimatePresence>
       </div>
-
-      {/* Floating Action Button */}
-      <FloatingActionButton
-        actions={fabActions}
-        position="bottom-right"
-        variant="solid"
-        color="primary"
-      />
-    </LiquidLearningLayout>
+    </>
   );
 }

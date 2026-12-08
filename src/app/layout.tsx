@@ -7,7 +7,20 @@ import { Header } from '@/components/Header';
 import { DemoNavigation } from '@/components/navigation/DemoNavigation';
 import { AccessibilityProvider } from '@/components/accessibility/AccessibilityProvider';
 import UpdateBanner from '@/components/UpdateBanner';
+import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
 
 export default function RootLayout({
   children,
@@ -15,18 +28,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jakarta.variable}`}
+    >
       <head>
-        <title>Gurukool - AI-Enhanced Homeschooling Platform</title>
+        <title>GuruKool – tutor visits and hours, verified</title>
         <meta
           name="description"
-          content="Streamline your homeschooling experience with AI-powered insights, secure authentication, and comprehensive student management."
+          content="Home tutors check in with the child’s face or a QR code. Parents see who came, when, and for how long."
         />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, maximum-scale=5"
         />
-        <meta name="theme-color" content="#E50914" />
+        <meta name="theme-color" content="#FAF9F6" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/icon-192x192.png" />
         <meta name="mobile-web-app-capable" content="yes" />
@@ -36,16 +53,6 @@ export default function RootLayout({
           content="black-translucent"
         />
         <meta name="apple-mobile-web-app-title" content="GuruKool" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body className="antialiased">
         <UpdateBanner />

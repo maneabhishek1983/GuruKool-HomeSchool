@@ -9,7 +9,12 @@ body,
 }
 
 body {
-  font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-inter), 'Inter', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Hours, dates, money and percentages line up in columns. */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Theme-specific body styles */

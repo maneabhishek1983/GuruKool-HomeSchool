@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuthContext, User } from '@/lib/authContext';
 
@@ -17,6 +18,16 @@ export function AuthGuard({
   fallbackPath = '/login',
 }: AuthGuardProps) {
   const { user, isLoading, isAuthenticated, authMethod } = useAuthContext();
+  const router = useRouter();
+  const pathname = usePathname();
+  const signedOut = !isLoading && (!isAuthenticated || !user);
+
+  // Signed out: go to sign-in, and come back here afterwards.
+  useEffect(() => {
+    if (signedOut) {
+      router.replace(`${fallbackPath}?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [signedOut, router, fallbackPath, pathname]);
 
   // Show loading state
   if (isLoading) {
@@ -34,49 +45,10 @@ export function AuthGuard({
     );
   }
 
-  // Check if user is authenticated
   if (!isAuthenticated || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-white to-secondary-50">
-        <motion.div
-          className="max-w-md mx-auto text-center space-y-6 p-8"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto">
-            <span className="text-2xl">🔐</span>
-          </div>
-
-          <div>
-            <h1 className="text-2xl font-bold text-neutral-800 mb-2">
-              Authentication Required
-            </h1>
-            <p className="text-neutral-600 mb-6">
-              Please sign in to access this page. You can use QR code for quick
-              authentication.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <Link
-              href={fallbackPath}
-              className="block w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors duration-200"
-            >
-              Sign In
-            </Link>
-
-            <Link
-              href="/"
-              className="block w-full px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-xl transition-colors duration-200"
-            >
-              Go Home
-            </Link>
-          </div>
-
-          <div className="text-xs text-neutral-500">
-            <p>Secure authentication powered by AI</p>
-          </div>
-        </motion.div>
+      <div className="flex min-h-screen items-center justify-center bg-gk-canvas">
+        <p className="text-gk-muted">Taking you to sign in…</p>
       </div>
     );
   }
@@ -141,7 +113,9 @@ export function AuthGuard({
 }
 
 // Helper function to get role-based dashboard path
-function getRoleBasedDashboard(role: 'parent' | 'admin' | 'teacher' | 'student'): string {
+function getRoleBasedDashboard(
+  role: 'parent' | 'admin' | 'teacher' | 'student'
+): string {
   switch (role) {
     case 'teacher':
       return '/teacher/dashboard';

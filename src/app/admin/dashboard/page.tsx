@@ -5,15 +5,12 @@ import { useAuthContext, User as AuthUser } from '@/lib/authContext';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LiquidLearningLayout,
-  GlassHeader,
   GlassStatCard,
   LiquidButton,
   SectionTitle,
 } from '@/components/layouts/LiquidLearningLayout';
-import { FloatingActionButton } from '@/design-system/components/interactive/FloatingActionButton';
 import AdminDashboardHero from '@/components/admin/AdminDashboardHero';
-import { Liquid3DOrb } from '@/components/ui/Liquid3DOrb';
+import { useTabParam } from '@/lib/useTabParam';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -39,13 +36,20 @@ interface LocalUser {
   qrCode?: string;
 }
 
-type TabId = 'overview' | 'users' | 'analytics' | 'settings' | 'reports';
+type TabId = 'overview' | 'users' | 'analytics' | 'settings';
+const ADMIN_TABS = ['overview', 'users', 'analytics', 'settings'] as const;
+const ADMIN_TITLES: Record<TabId, string> = {
+  overview: 'Overview',
+  users: 'Users',
+  analytics: 'Analytics',
+  settings: 'Settings',
+};
 
 export default function AdminDashboard() {
-  const { user, logout, createUser, getAllUsers } = useAuthContext();
+  const { user, createUser, getAllUsers } = useAuthContext();
   const router = useRouter();
   const [users, setUsers] = useState<LocalUser[]>([]);
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [activeTab, setActiveTab] = useTabParam<TabId>(ADMIN_TABS, 'overview');
   const [isLoading, setIsLoading] = useState(true);
 
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
@@ -64,13 +68,6 @@ export default function AdminDashboard() {
   const [createdUserPassword, setCreatedUserPassword] = useState<string | null>(
     null
   );
-
-  const tabs = [
-    { id: 'overview' as TabId, label: 'Overview', icon: '📊' },
-    { id: 'users' as TabId, label: 'User Management', icon: '👥' },
-    { id: 'analytics' as TabId, label: 'Analytics', icon: '📈' },
-    { id: 'settings' as TabId, label: 'Settings', icon: '⚙️' },
-  ];
 
   useEffect(() => {
     if (!user) {
@@ -192,36 +189,14 @@ export default function AdminDashboard() {
     totalParents: users.filter(u => u.role === 'parent').length,
   };
 
-  const recentActivity = [
-    {
-      id: '1',
-      type: 'user_signup' as const,
-      description: 'New parent registration',
-      timestamp: '5 min ago',
-      user: 'Sarah Johnson',
-    },
-    {
-      id: '2',
-      type: 'session_completed' as const,
-      description: 'Math tutoring session completed',
-      timestamp: '12 min ago',
-      user: 'Alex Teacher',
-    },
-    {
-      id: '3',
-      type: 'payment_received' as const,
-      description: 'Monthly subscription payment',
-      timestamp: '1 hour ago',
-      user: 'Mike Parent',
-    },
-    {
-      id: '4',
-      type: 'report_generated' as const,
-      description: 'Weekly analytics report generated',
-      timestamp: '2 hours ago',
-      user: 'System',
-    },
-  ];
+  // No activity log exists yet; this used to list invented people.
+  const recentActivity: {
+    id: string;
+    type: string;
+    description: string;
+    timestamp: string;
+    user: string;
+  }[] = [];
 
   const getActivityIcon = (type: string) => {
     switch (type) {
@@ -254,97 +229,15 @@ export default function AdminDashboard() {
   };
 
   // FAB actions
-  const fabActions = [
-    {
-      id: 'add-user',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-          />
-        </svg>
-      ),
-      label: 'Add User',
-      onClick: () => setShowCreateUserModal(true),
-      color: 'primary' as const,
-    },
-    {
-      id: 'view-analytics',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-          />
-        </svg>
-      ),
-      label: 'View Analytics',
-      onClick: () => setActiveTab('analytics'),
-      color: 'secondary' as const,
-    },
-  ];
 
   if (!user || user.role !== 'admin') {
-    return (
-      <LiquidLearningLayout variant="default" gradientTheme="aurora">
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl p-8 border border-slate-200/50"
-          >
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg
-                className="w-8 h-8 text-red-600"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">
-              Access Denied
-            </h1>
-            <p className="text-slate-600 mb-6">
-              Admin credentials required to access this dashboard.
-            </p>
-            <LiquidButton
-              variant="primary"
-              onClick={() => router.push('/login')}
-            >
-              Go to Login
-            </LiquidButton>
-          </motion.div>
-        </div>
-      </LiquidLearningLayout>
-    );
+    return null; // the admin layout sends others to sign in
   }
 
   if (isLoading) {
     return (
-      <LiquidLearningLayout variant="default" gradientTheme="aurora">
-        <div className="min-h-screen flex items-center justify-center p-4">
+      <>
+        <div className="flex min-h-[60vh] items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -383,131 +276,34 @@ export default function AdminDashboard() {
             </p>
           </motion.div>
         </div>
-      </LiquidLearningLayout>
+      </>
     );
   }
 
   return (
-    <LiquidLearningLayout
-      variant="default"
-      gradientTheme="aurora"
-      showMeshBackground
-    >
-      {/* Glass Header */}
-      <GlassHeader>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
-            <div className="flex items-center space-x-4">
-              <div className="relative w-12 h-12 flex items-center justify-center">
-                <Liquid3DOrb
-                  size="sm"
-                  variant="secondary"
-                  theme="numeracy"
-                  interactive={true}
-                  className="scale-125"
-                >
-                  <span className="text-xl">👨‍💼</span>
-                </Liquid3DOrb>
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-600 to-purple-600 bg-clip-text text-transparent">
-                  Admin Dashboard
-                </h1>
-                <p className="text-sm text-slate-600">
-                  Platform Administration
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="hidden lg:flex bg-white/50 backdrop-blur-sm rounded-xl p-1 border border-slate-200/50">
-                {tabs.map(tab => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 ${
-                      activeTab === tab.id
-                        ? 'bg-white text-violet-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>{tab.icon}</span>
-                    <span>{tab.label}</span>
-                  </button>
-                ))}
-              </div>
-              <LiquidButton
-                variant="secondary"
-                onClick={() => {
-                  logout();
-                  router.push('/login');
-                }}
-              >
-                Logout
-              </LiquidButton>
-            </div>
-          </div>
-        </div>
-      </GlassHeader>
-
-      {/* Mobile Tabs */}
-      <div className="lg:hidden px-4 py-3 bg-white/50 backdrop-blur-sm border-b border-slate-200/50">
-        <div className="flex space-x-2 overflow-x-auto">
-          {tabs.map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-shrink-0 px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 ${
-                activeTab === tab.id
-                  ? 'bg-violet-100 text-violet-700'
-                  : 'text-slate-600 bg-white/50'
-              }`}
-            >
-              <span>{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <>
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Dashboard Hero */}
-        <AdminDashboardHero
-          adminName={user?.name}
-          metrics={[
-            {
-              label: 'Total Users',
-              value: stats.totalUsers,
-              icon: '👥',
-              trend: 'up',
-              trendValue: '+12%',
-            },
-            {
-              label: 'Active Sessions',
-              value: stats.activeSessions,
-              icon: '📚',
-              trend: 'neutral',
-              trendValue: String(stats.activeSessions),
-            },
-            {
-              label: 'System Health',
-              value: '99.9%',
-              icon: '💚',
-              trend: 'up',
-              trendValue: 'Optimal',
-            },
-            {
-              label: 'Total Parents',
-              value: stats.totalParents,
-              icon: '👨‍👩‍👧',
-              trend: 'up',
-              trendValue: '+8%',
-            },
-          ]}
-          onViewReports={() => setActiveTab('reports')}
-          onManageUsers={() => setActiveTab('users')}
-          className="mb-8"
-        />
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+          {ADMIN_TITLES[activeTab]}
+        </h1>
+        {activeTab === 'overview' && (
+          <AdminDashboardHero
+            adminName={user?.name}
+            metrics={[
+              { label: 'Users', value: stats.totalUsers },
+              { label: 'Parents', value: stats.totalParents },
+              {
+                label: 'Tutors',
+                value: users.filter(u => u.role === 'teacher').length,
+              },
+              { label: 'Children', value: stats.totalStudents },
+            ]}
+            onViewReports={() => setActiveTab('analytics')}
+            onManageUsers={() => setActiveTab('users')}
+            className="mb-8"
+          />
+        )}
 
         <AnimatePresence mode="wait">
           {activeTab === 'overview' && (
@@ -628,6 +424,12 @@ export default function AdminDashboard() {
                     </h2>
                   </div>
                   <div className="p-6 space-y-4">
+                    {recentActivity.length === 0 && (
+                      <p className="text-sm text-gk-muted">
+                        No activity log yet. Sign-ups, visits and payments will
+                        be listed here once they are recorded.
+                      </p>
+                    )}
                     {recentActivity.map((activity, index) => (
                       <motion.div
                         key={activity.id}
@@ -1079,13 +881,6 @@ export default function AdminDashboard() {
           </div>
         )}
       </AnimatePresence>
-
-      <FloatingActionButton
-        actions={fabActions}
-        position="bottom-right"
-        variant="solid"
-        color="secondary"
-      />
-    </LiquidLearningLayout>
+    </>
   );
 }

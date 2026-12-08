@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
+import { AppShell } from '@/components/shell/AppShell';
 import { useAuthContext } from '@/lib/authContext';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 export default function AdminLayout({
@@ -12,12 +13,13 @@ export default function AdminLayout({
 }) {
   const { user, isLoading } = useAuthContext();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!isLoading && (!user || user.role !== 'admin')) {
-      router.push('/login');
+      router.push(`/login?next=${encodeURIComponent(pathname)}`);
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, router, pathname]);
 
   if (isLoading) {
     return (
@@ -64,5 +66,9 @@ export default function AdminLayout({
     );
   }
 
-  return <>{children}</>;
+  return (
+    <Suspense>
+      <AppShell area="admin">{children}</AppShell>
+    </Suspense>
+  );
 }
