@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { Wordmark } from '@/components/brand/BrandLogo';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
 
@@ -15,26 +16,7 @@ function BrandMark() {
       href="/"
       className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gk-brand"
     >
-      <svg width="32" height="32" viewBox="0 0 28 28" aria-hidden="true">
-        <circle
-          cx="14"
-          cy="14"
-          r="11"
-          fill="none"
-          stroke="#E2E8F0"
-          strokeWidth="4"
-        />
-        <path
-          d="M14 3 A11 11 0 0 1 24.5 17.3"
-          fill="none"
-          stroke="#1E4D3B"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-      </svg>
-      <span className="font-display text-xl font-bold tracking-tight text-gk-ink">
-        GuruKool
-      </span>
+      <Wordmark className="text-[26px]" />
     </Link>
   );
 }
