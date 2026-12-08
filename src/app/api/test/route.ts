@@ -12,6 +12,9 @@ export const POST = (
 )(
   withRateLimit({ keyPrefix: 'api:test', max: 20 })(
     withCSRFProtection(async function POST(request: NextRequest) {
+      if (process.env.NODE_ENV === 'production') {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      }
       try {
         const body = await request.json();
         const schema = z.object({ echo: z.any().optional() });
@@ -40,6 +43,9 @@ export const POST = (
 
 export const GET = withRateLimit({ keyPrefix: 'api:test', max: 60 })(
   withCSRFProtection(async function GET() {
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     return NextResponse.json({
       success: true,
       message: 'Test endpoint accessible',

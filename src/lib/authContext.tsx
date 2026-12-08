@@ -188,6 +188,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     role: User['role']
   ): Promise<{ success: boolean; user?: User; error?: string }> => {
     try {
+      // Public sign-up may only create parent or teacher accounts.
+      // The database enforces the same rule (migration 022).
+      if (role !== 'parent' && role !== 'teacher') {
+        return {
+          success: false,
+          error: 'This account type cannot be created from sign-up.',
+        };
+      }
+
       // Sign up with Supabase Auth
       const { data: authData, error: signUpError } = await supabase.auth.signUp(
         {

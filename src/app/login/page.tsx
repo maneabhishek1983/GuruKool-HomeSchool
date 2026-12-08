@@ -252,8 +252,6 @@ function LoginForm() {
   }> = [
     { id: 'parent', label: 'Parent', badge: 'hearth', no: '№ 01' },
     { id: 'teacher', label: 'Teacher', badge: 'lantern', no: '№ 02' },
-    { id: 'student', label: 'Student', badge: 'compass', no: '№ 03' },
-    { id: 'admin', label: 'Administrator', badge: 'key', no: '№ 04' },
   ];
 
   return (

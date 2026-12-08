@@ -31,8 +31,37 @@ const nextConfig = {
     ignoreBuildErrors: false,
   },
 
-  async headers() {
+  async redirects() {
+    // Development and demo pages are not served from production builds.
+    const devOnlyPaths = [
+      '/test',
+      '/test/:path*',
+      '/test-qr',
+      '/test-qr-scanner',
+      '/background-test',
+      '/forms-demo',
+      '/design-system-demo',
+      '/interactive-demo',
+      '/academic-standards-demo',
+    ];
     const isProd = process.env.NODE_ENV === 'production';
+
+    return [
+      // A page-level redirect() here crashed the client (React error 310).
+      { source: '/signup', destination: '/login?mode=signup', permanent: false },
+      // The first-run setup page offered admin creation to any visitor.
+      { source: '/setup', destination: '/login', permanent: false },
+      ...(isProd
+        ? devOnlyPaths.map(source => ({
+            source,
+            destination: '/',
+            permanent: false,
+          }))
+        : []),
+    ];
+  },
+
+  async headers() {
 
     const scriptSrc = [
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://vercel.live https://*.vercel.app https://cdn.jsdelivr.net",
@@ -60,7 +89,6 @@ const nextConfig = {
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
-      "worker-src 'self' blob:",
       "child-src 'self' blob:",
       'upgrade-insecure-requests',
     ].join('; ');
