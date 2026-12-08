@@ -25,6 +25,11 @@ export function QRScanner({
   disableFlip = false,
 }: QRScannerProps) {
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
+  // The camera library keeps the callback it was started with. Read the
+  // latest onScan through a ref so a scan never acts on stale page state
+  // (for example, whether the teacher is already checked in).
+  const onScanRef = useRef(onScan);
+  onScanRef.current = onScan;
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cameras, setCameras] = useState<any[]>([]);
@@ -120,15 +125,13 @@ export function QRScanner({
             width: { ideal: 1920, min: 640 },
             height: { ideal: 1080, min: 480 },
             // Request autofocus for better screen scanning
-            advanced: [
-              { focusMode: 'continuous' } as MediaTrackConstraintSet,
-            ],
+            advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
           },
         },
         decodedText => {
           addDebugLog(`✅ QR SCANNED: ${decodedText.substring(0, 50)}...`);
           setError(null);
-          onScan(decodedText);
+          onScanRef.current(decodedText);
 
           // Stop scanning after successful scan
           if (html5QrCodeRef.current) {
@@ -179,7 +182,7 @@ export function QRScanner({
     e.preventDefault();
     if (manualCode.trim()) {
       addDebugLog(`Manual entry: ${manualCode.substring(0, 30)}...`);
-      onScan(manualCode.trim());
+      onScanRef.current(manualCode.trim());
       setManualCode('');
       setShowManualEntry(false);
     }
@@ -263,7 +266,8 @@ export function QRScanner({
                 autoFocus
               />
               <p className="mt-1 text-xs text-gray-500">
-                Click "Test QR Code Format" on the QR code modal, then copy the JSON data
+                Click "Test QR Code Format" on the QR code modal, then copy the
+                JSON data
               </p>
             </div>
             <div className="flex space-x-3">
