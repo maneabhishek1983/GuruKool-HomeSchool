@@ -10,7 +10,7 @@
 
 'use client';
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '@/lib/api-client';
 import { FACE_CONSENT_VERSION } from '@/lib/face-consent';
@@ -31,7 +31,9 @@ const FRONT_SAMPLES = 3;
 const MIN_GAP_MS = 500;
 /** Head counts as facing the camera within this yaw, turned beyond TURNED. */
 const FACING = 0.1;
-const TURNED = 0.12;
+const TURNED = 0.1;
+/** After this long on a turn step, offer to carry on without it. */
+const SKIP_TURN_AFTER_MS = 15000;
 /** Same-face limits on the client; the server checks again. */
 const MAX_FRONT_DISTANCE = 0.35;
 const MAX_VIEW_DISTANCE = 0.5;
@@ -80,6 +82,8 @@ export function FaceEnrollment({
   const [isCapturing, setIsCapturing] = useState(true);
   const [consentGiven, setConsentGiven] = useState(false);
   const [pose, setPose] = useState<Pose>('front');
+  const [liveYaw, setLiveYaw] = useState(0);
+  const [canSkipTurn, setCanSkipTurn] = useState(false);
   const [views, setViews] = useState<number[][]>([]);
   const frontRef = useRef<FaceDetectionResult[]>([]);
   const frontTemplate = useRef<number[] | null>(null);
@@ -93,6 +97,31 @@ export function FaceEnrollment({
     setViews([]);
     setPose('front');
     setError(message);
+  }, []);
+
+  // Offer to finish without the head turn if it does not register.
+  useEffect(() => {
+    setCanSkipTurn(false);
+    if (pose === 'front' || !isCapturing) {
+      return;
+    }
+    const timer = setTimeout(() => setCanSkipTurn(true), SKIP_TURN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [pose, isCapturing]);
+
+  const skipTurn = useCallback(() => {
+    const front = frontTemplate.current;
+    const last = frontRef.current[frontRef.current.length - 1];
+    if (!front || !last) {
+      return;
+    }
+    setIsCapturing(false);
+    setCapturedFace({
+      ...last,
+      descriptor: front,
+      qualityScore: Math.min(...frontRef.current.map(r => r.qualityScore)),
+    });
+    setStep('confirm');
   }, []);
 
   /**
@@ -114,6 +143,7 @@ export function FaceEnrollment({
       if (yaw === null) {
         return;
       }
+      setLiveYaw(yaw);
 
       if (pose === 'front') {
         if (Math.abs(yaw) > FACING || result.qualityScore < 0.7) {
@@ -143,15 +173,18 @@ export function FaceEnrollment({
       }
 
       const front = frontTemplate.current;
-      if (!front || Math.abs(yaw) < TURNED) {
+      if (!front || Math.abs(yaw) < TURNED || result.qualityScore < 0.5) {
         return;
       }
       if (distance(front, result.descriptor) > MAX_VIEW_DISTANCE) {
-        restart(
-          'That did not look like the same face. Make sure only the child is in view and start again.'
+        // Turned too far to compare with the front view (or someone else):
+        // skip this frame and ask for a smaller turn.
+        setError(
+          'Turn a little less – just enough to see the side of the face.'
         );
         return;
       }
+      setError(null);
 
       if (pose === 'side') {
         lastSampleAt.current = now;
@@ -369,6 +402,42 @@ export function FaceEnrollment({
                 <br />
                 If the camera says &quot;Blink slowly&quot;, blink once first.
               </p>
+              {pose !== 'front' && (
+                <div className="mt-3" aria-hidden="true">
+                  <div className="relative mx-auto h-2 w-48 rounded-full bg-neutral-200">
+                    <div
+                      className={`absolute top-0 h-2 w-2 rounded-full ${
+                        Math.abs(liveYaw) >= TURNED
+                          ? 'bg-green-600'
+                          : 'bg-primary-600'
+                      }`}
+                      style={{
+                        left: `${Math.max(0, Math.min(100, 50 + liveYaw * 250))}%`,
+                      }}
+                    />
+                    <div
+                      className="absolute top-0 h-2 w-px bg-neutral-400"
+                      style={{ left: `${50 - TURNED * 250}%` }}
+                    />
+                    <div
+                      className="absolute top-0 h-2 w-px bg-neutral-400"
+                      style={{ left: `${50 + TURNED * 250}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    Move the dot past a line by turning your head.
+                  </p>
+                </div>
+              )}
+              {canSkipTurn && (
+                <button
+                  type="button"
+                  onClick={skipTurn}
+                  className="mt-3 text-sm text-primary-700 underline"
+                >
+                  The turn is not registering – finish with the front view
+                </button>
+              )}
             </div>
 
             {error && (
@@ -381,7 +450,7 @@ export function FaceEnrollment({
               mode="enroll"
               onFaceDetected={handleFaceDetected}
               onError={handleCaptureError}
-              minQualityScore={0.6}
+              minQualityScore={0.4}
               requireLiveness
               enabled={isCapturing}
             />

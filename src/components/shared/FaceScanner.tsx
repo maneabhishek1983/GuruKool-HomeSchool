@@ -503,10 +503,12 @@ export function FaceScanner({
           playsInline
           muted
           className="absolute inset-0 w-full h-full object-cover"
+          style={{ transform: 'scaleX(-1)' }}
         />
+        {/* Same mirroring and cropping as the video, so the box sits on the face. */}
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full"
+          className="absolute inset-0 w-full h-full object-cover"
           style={{ transform: 'scaleX(-1)' }}
         />
 
