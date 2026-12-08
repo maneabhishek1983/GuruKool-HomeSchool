@@ -13,7 +13,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthContext } from '@/lib/authContext';
 import { FaceScanner } from '@/components/shared/FaceScanner';
@@ -31,6 +31,33 @@ type CheckInStep =
   | 'processing'
   | 'success'
   | 'error';
+
+/** Best-effort phone location: recorded with the session, never required. */
+function getLocation(): Promise<
+  { latitude: number; longitude: number; accuracy: number } | undefined
+> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(undefined), 5000);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        clearTimeout(timer);
+        resolve({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
+    );
+  });
+}
 
 interface Student {
   id: string;
@@ -149,7 +176,12 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
 
         const data: FaceVerifyResponse = await response.json();
         setVerifyResult(data);
-        setStep('result');
+        if (data.matched) {
+          // A match is the check-in or check-out: no extra button to press.
+          await recordFaceSessionRef.current(selectedStudent);
+        } else {
+          setStep('result');
+        }
       } catch (err) {
         const message =
           err instanceof Error ? err.message : 'Face verification failed';
@@ -213,21 +245,20 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
   };
 
   // Handle face check-in/out
-  const handleFaceCheckIn = async (action: 'check_in' | 'check_out') => {
-    if (!selectedStudent || !verifyResult?.matched) {
-      return;
-    }
-
+  const recordFaceSession = async (student: Student) => {
     setStep('processing');
 
     try {
+      const location = await getLocation();
       const response = await fetch('/api/teacher-sessions/check-in-face', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        // 'auto': the server checks in, or checks out of this child's open
+        // session, from its own records.
         body: JSON.stringify({
-          studentId: selectedStudent.id,
-          action,
-          verificationConfidence: verifyResult.confidence,
+          studentId: student.id,
+          action: 'auto',
+          ...(location ? { location } : {}),
         }),
       });
 
@@ -237,9 +268,12 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
         throw new Error(data.message || 'Check-in failed');
       }
 
+      const action: 'check_in' | 'check_out' =
+        data.action === 'check_out' ? 'check_out' : 'check_in';
       setStep('success');
       setSuccessMessage(data.message || 'Session recorded successfully');
       await checkActiveSession();
+      await loadStudents();
       onSuccess?.(data.sessionId, action);
 
       setTimeout(() => resetFlow(), 3000);
@@ -249,6 +283,8 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
       onError?.(err instanceof Error ? err.message : 'Check-in failed');
     }
   };
+  const recordFaceSessionRef = useRef(recordFaceSession);
+  recordFaceSessionRef.current = recordFaceSession;
 
   // Reset flow
   const resetFlow = () => {
@@ -296,7 +332,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                   'Unknown'}
               </p>
               <p className="text-sm text-green-700 mt-1">
-                To check out, scan the parent&apos;s QR code again.
+                To check out, scan the child&apos;s face or the QR code again.
               </p>
             </div>
           </div>
@@ -655,33 +691,9 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
               </div>
 
               {verifyResult.matched ? (
-                <div className="space-y-3">
-                  <div className="p-4 bg-green-50 border border-green-200 rounded-xl">
-                    <h4 className="font-semibold text-green-900">
-                      {selectedStudent.name}
-                    </h4>
-                    <p className="text-sm text-green-700">
-                      {selectedStudent.grade}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => handleFaceCheckIn('check_in')}
-                      disabled={selectedStudent.hasActiveSession}
-                      className="px-6 py-3 bg-green-600 hover:bg-green-700 disabled:bg-neutral-300 text-white font-medium rounded-xl transition-colors"
-                    >
-                      Check In
-                    </button>
-                    <button
-                      onClick={() => handleFaceCheckIn('check_out')}
-                      disabled={!selectedStudent.hasActiveSession}
-                      className="px-6 py-3 bg-red-600 hover:bg-red-700 disabled:bg-neutral-300 text-white font-medium rounded-xl transition-colors"
-                    >
-                      Check Out
-                    </button>
-                  </div>
-                </div>
+                <p className="text-center text-neutral-600">
+                  Recording the session…
+                </p>
               ) : (
                 <div className="space-y-3">
                   <p className="text-center text-neutral-600">

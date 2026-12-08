@@ -372,8 +372,8 @@ export default function TeacherDashboard() {
               >
                 {(
                   [
-                    { id: 'code', label: 'Scan QR code' },
-                    { id: 'device', label: 'Fingerprint / Face ID' },
+                    { id: 'code', label: "Child's face or QR code" },
+                    { id: 'device', label: 'My fingerprint' },
                   ] as const
                 ).map(option => (
                   <button

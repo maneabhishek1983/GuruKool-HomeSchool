@@ -10,8 +10,10 @@
 
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '@/lib/api-client';
+import { FACE_CONSENT_VERSION } from '@/lib/face-consent';
 import { FaceScanner } from '@/components/shared/FaceScanner';
 import type { FaceDetectionResult } from '@/types';
 
@@ -21,6 +23,29 @@ interface FaceEnrollmentProps {
   onSuccess: () => void;
   onCancel: () => void;
   onSkip?: () => void;
+}
+
+/** Captures averaged into one template: steadier matching than a single frame. */
+const SAMPLES_NEEDED = 3;
+const MIN_GAP_MS = 500;
+
+function averageDescriptors(samples: number[][]): number[] {
+  const first = samples[0] ?? [];
+  return first.map(
+    (_, i) => samples.reduce((sum, d) => sum + (d[i] ?? 0), 0) / samples.length
+  );
+}
+
+const MAX_SAMPLE_DISTANCE = 0.35;
+
+function distance(a: number[], b: number[]): number {
+  return Math.sqrt(a.reduce((sum, v, i) => sum + (v - (b[i] ?? 0)) ** 2, 0));
+}
+
+function samplesAgree(samples: number[][]): boolean {
+  return samples.every((a, i) =>
+    samples.slice(i + 1).every(b => distance(a, b) <= MAX_SAMPLE_DISTANCE)
+  );
 }
 
 type Step = 'consent' | 'capture' | 'confirm' | 'saving' | 'success' | 'error';
@@ -41,14 +66,43 @@ export function FaceEnrollment({
   );
   const [error, setError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(true);
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [samplesTaken, setSamplesTaken] = useState(0);
+  const samplesRef = useRef<FaceDetectionResult[]>([]);
+  const lastSampleAt = useRef(0);
 
-  // Handle face detection
+  // Take several good captures a moment apart and average them.
   const handleFaceDetected = useCallback(
     (result: FaceDetectionResult) => {
-      // Only capture if quality is sufficient and we haven't captured yet
-      if (result.qualityScore >= 0.7 && isCapturing) {
+      if (!isCapturing || result.qualityScore < 0.7) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastSampleAt.current < MIN_GAP_MS) {
+        return;
+      }
+      lastSampleAt.current = now;
+      samplesRef.current = [...samplesRef.current, result];
+      setSamplesTaken(samplesRef.current.length);
+      if (samplesRef.current.length >= SAMPLES_NEEDED) {
+        const samples = samplesRef.current;
+        // All captures must be the same face, or the template would blend
+        // two people (a sibling walking past, say). Start again if not.
+        if (!samplesAgree(samples.map(s => s.descriptor))) {
+          samplesRef.current = [];
+          setSamplesTaken(0);
+          setError(
+            'The captures did not match each other. Make sure only the child is in view, then hold still.'
+          );
+          return;
+        }
+        setError(null);
         setIsCapturing(false);
-        setCapturedFace(result);
+        setCapturedFace({
+          ...result,
+          descriptor: averageDescriptors(samples.map(s => s.descriptor)),
+          qualityScore: Math.min(...samples.map(s => s.qualityScore)),
+        });
         setStep('confirm');
       }
     },
@@ -66,6 +120,8 @@ export function FaceEnrollment({
   // Retry capture
   const handleRetry = useCallback(() => {
     setCapturedFace(null);
+    samplesRef.current = [];
+    setSamplesTaken(0);
     setIsCapturing(true);
     setError(null);
     setStep('capture');
@@ -81,7 +137,7 @@ export function FaceEnrollment({
     setError(null);
 
     try {
-      const response = await fetch('/api/student/face-enroll', {
+      const response = await apiFetch('/api/student/face-enroll', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,6 +146,8 @@ export function FaceEnrollment({
           studentId,
           descriptor: capturedFace.descriptor,
           qualityScore: capturedFace.qualityScore,
+          consent: { given: true, version: FACE_CONSENT_VERSION },
+          samples: SAMPLES_NEEDED,
           metadata: {
             device: navigator.userAgent,
             browser: getBrowserName(),
@@ -157,7 +215,8 @@ export function FaceEnrollment({
                 </li>
                 <li className="flex items-start">
                   <span className="mr-2">&#128465;</span>
-                  You can delete face data at any time from settings
+                  You can delete the face data at any time from the student's
+                  card, and it is erased straight away
                 </li>
                 <li className="flex items-start">
                   <span className="mr-2">&#128101;</span>
@@ -180,12 +239,28 @@ export function FaceEnrollment({
               </ol>
             </div>
 
+            <label className="flex items-start gap-3 rounded-xl border border-neutral-300 p-4 text-sm text-neutral-800">
+              <input
+                type="checkbox"
+                className="mt-1 h-5 w-5"
+                checked={consentGiven}
+                onChange={e => setConsentGiven(e.target.checked)}
+              />
+              <span>
+                I have parental responsibility for {studentName} and I agree to
+                a face template being stored and used only to confirm that{' '}
+                {studentName} is present when a teacher checks in or out. I can
+                withdraw this at any time, and QR codes still work without it.
+              </span>
+            </label>
+
             <div className="flex flex-col space-y-3">
               <button
                 onClick={() => setStep('capture')}
-                className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors"
+                disabled={!consentGiven}
+                className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-300 text-white font-medium rounded-xl transition-colors"
               >
-                I Agree - Start Enrollment
+                Start face capture
               </button>
               {onSkip && (
                 <button
@@ -219,8 +294,8 @@ export function FaceEnrollment({
                 Position Face in Frame
               </h2>
               <p className="text-neutral-600 text-sm">
-                Look directly at the camera with good lighting. Hold still when
-                quality is good.
+                Look directly at the camera with good lighting and hold still.
+                Captured {samplesTaken} of {SAMPLES_NEEDED}.
               </p>
             </div>
 

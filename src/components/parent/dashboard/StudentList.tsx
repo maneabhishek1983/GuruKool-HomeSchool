@@ -1,5 +1,6 @@
 'use client';
 
+import FaceRecognitionSetting from '@/components/parent/FaceRecognitionSetting';
 import HomeLocationSetting from '@/components/parent/HomeLocationSetting';
 import { motion } from 'framer-motion';
 import { StudentProfile, TeacherProfile } from '@/types';
@@ -126,6 +127,10 @@ export default function StudentList({
                 onDelete={() => onDeleteStudent(student.id)}
                 onViewDataSheets={() => onViewDataSheets(student)}
                 onAssignTeacher={() => onAssignTeacher(student)}
+              />
+              <FaceRecognitionSetting
+                studentId={student.id}
+                studentName={student.name}
               />
               <HomeLocationSetting
                 studentId={student.id}

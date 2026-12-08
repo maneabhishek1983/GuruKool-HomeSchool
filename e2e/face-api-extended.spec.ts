@@ -1,3 +1,4 @@
+import { FACE_CONSENT_VERSION } from '../src/lib/face-consent';
 import { test, expect, request as pwRequest } from '@playwright/test';
 import {
   ensureTestStudent,
@@ -266,6 +267,7 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: FACE_FIXTURES.enrolled(),
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
       },
     });
     // requireParentOrAdmin rejects teachers entirely.
@@ -401,6 +403,7 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: makeDescriptor(1),
         qualityScore: 0.85,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
       },
     });
     expect(first.status()).toBe(201);
@@ -411,6 +414,7 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: makeDescriptor(2),
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
       },
     });
     expect(second.status()).toBe(201);

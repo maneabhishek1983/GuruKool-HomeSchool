@@ -9,6 +9,33 @@ import {
   CURRENT_DESCRIPTOR_VERSION,
 } from '@/lib/face-matching';
 import type { FaceEnrollResponse } from '@/types';
+import { FACE_CONSENT_VERSION } from '@/lib/face-consent';
+
+/**
+ * Keeps a record that consent was given or withdrawn, which outlives the
+ * template itself. A failure is logged, never shown to the parent.
+ */
+async function logConsent(
+  db: ReturnType<typeof getSupabaseAdmin>,
+  entry: {
+    studentId: string;
+    actorId: string;
+    actorRole: string;
+    event: 'given' | 'withdrawn';
+    version?: string;
+  }
+): Promise<void> {
+  const { error } = await db.from('face_consent_log').insert({
+    student_id: entry.studentId,
+    actor_id: entry.actorId,
+    actor_role: entry.actorRole,
+    event: entry.event,
+    consent_version: entry.version ?? null,
+  });
+  if (error) {
+    console.error('Could not record face consent event:', error);
+  }
+}
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -23,6 +50,23 @@ const faceEnrollSchema = z.object({
     .array(z.number())
     .length(128, 'Descriptor must have exactly 128 elements'),
   qualityScore: z.number().min(0).max(1),
+  /**
+   * The parent's explicit consent. A child's face template is special
+   * category data under UK GDPR, so enrolment is refused without it and the
+   * consent is recorded with the template.
+   */
+  consent: z.object({
+    given: z.literal(true, {
+      errorMap: () => ({ message: 'Parental consent is required' }),
+    }),
+    version: z.literal(FACE_CONSENT_VERSION, {
+      errorMap: () => ({
+        message: 'Consent wording has changed. Reload the page and try again.',
+      }),
+    }),
+  }),
+  /** How many captures were averaged into the descriptor. */
+  samples: z.number().int().min(1).max(10).optional(),
   metadata: z
     .object({
       device: z.string().optional(),
@@ -69,7 +113,14 @@ export const POST = withRedisRateLimit({
         );
       }
 
-      const { studentId, descriptor, qualityScore, metadata } = validation.data;
+      const {
+        studentId,
+        descriptor,
+        qualityScore,
+        metadata,
+        consent,
+        samples,
+      } = validation.data;
 
       // Additional descriptor validation
       const descriptorValidation = validateDescriptor(descriptor);
@@ -125,6 +176,13 @@ export const POST = withRedisRateLimit({
         lighting: metadata?.lighting,
         angle: metadata?.angle,
         capturedAt: new Date().toISOString(),
+        samples: samples ?? 1,
+        consent: {
+          givenBy: user.id,
+          givenByRole: user.role,
+          givenAt: new Date().toISOString(),
+          version: consent.version,
+        },
       };
 
       // Use admin client to insert (bypasses RLS for service operations)
@@ -165,6 +223,26 @@ export const POST = withRedisRateLimit({
       const recordId = faceRecord
         ? String((faceRecord as { id: string }).id)
         : undefined;
+
+      // Keep only the current template: older ones are deactivated by the
+      // trigger and have no further use, so delete them.
+      if (recordId) {
+        const { error: cleanupError } = await adminClient
+          .from('student_face_records')
+          .delete()
+          .eq('student_id', studentId)
+          .eq('is_active', false);
+        if (cleanupError) {
+          console.error('Could not delete old face templates:', cleanupError);
+        }
+        await logConsent(adminClient, {
+          studentId,
+          actorId: user.id,
+          actorRole: user.role,
+          event: 'given',
+          version: consent.version,
+        });
+      }
 
       return NextResponse.json(
         {
@@ -264,12 +342,19 @@ export const DELETE = withRedisRateLimit({
       // Use admin client to update
       const adminClient = getSupabaseAdmin();
 
-      // Soft delete by setting is_active = false
+      await logConsent(adminClient, {
+        studentId,
+        actorId: user.id,
+        actorRole: user.role,
+        event: 'withdrawn',
+      });
+
+      // Withdrawing consent removes the face data itself, not just a flag:
+      // every template held for this child is deleted.
       const { error: updateError } = await adminClient
         .from('student_face_records')
-        .update({ is_active: false })
-        .eq('student_id', studentId)
-        .eq('is_active', true);
+        .delete()
+        .eq('student_id', studentId);
 
       if (updateError) {
         console.error('Error deleting face record:', updateError);
