@@ -13,6 +13,7 @@
 
 'use client';
 
+import { DEFAULT_LIVENESS_CONFIG, dualEyeEAR } from '@/lib/face-liveness';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthContext } from '@/lib/authContext';
@@ -58,6 +59,9 @@ function getLocation(): Promise<
     );
   });
 }
+
+/** Frames averaged into the face sent for matching. */
+const VERIFY_FRAMES = 3;
 
 interface Student {
   id: string;
@@ -148,12 +152,54 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
     }
   }, [canUseFaceRecognition, step]);
 
+  // Frames gathered for one verification, and a lock so one scan sends
+  // one request (two used to go out within half a second).
+  const framesRef = useRef<FaceDetectionResult[]>([]);
+  const lastFrameAt = useRef(0);
+  const sendingRef = useRef(false);
+  useEffect(() => {
+    if (step === 'scanning') {
+      framesRef.current = [];
+      sendingRef.current = false;
+    }
+  }, [step]);
+
   // Handle face detection
   const handleFaceDetected = useCallback(
-    async (result: FaceDetectionResult) => {
-      if (!selectedStudent || step !== 'scanning') {
+    async (frame: FaceDetectionResult) => {
+      if (!selectedStudent || step !== 'scanning' || sendingRef.current) {
         return;
       }
+      // Take frames with the eyes open – the first frames after the blink
+      // can still be mid-blink – a moment apart, then match their average.
+      // One frame is easily thrown by a blink, a blur or a turn.
+      const positions = frame.landmarks?.positions;
+      const ear = positions ? dualEyeEAR(positions) : null;
+      if (ear === null || ear < DEFAULT_LIVENESS_CONFIG.openThreshold) {
+        return;
+      }
+      if (frame.qualityScore < 0.7) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastFrameAt.current < 250) {
+        return;
+      }
+      lastFrameAt.current = now;
+      framesRef.current = [...framesRef.current, frame];
+      if (framesRef.current.length < VERIFY_FRAMES) {
+        return;
+      }
+      sendingRef.current = true;
+      const frames = framesRef.current;
+      const result = {
+        ...frame,
+        descriptor: (frames[0]?.descriptor ?? []).map(
+          (_, i) =>
+            frames.reduce((sum, f) => sum + (f.descriptor[i] ?? 0), 0) /
+            frames.length
+        ),
+      };
 
       setStep('verifying');
 
@@ -670,7 +716,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                   }`}
                 >
                   <span className="text-4xl">
-                    {verifyResult.matched ? '&#10004;' : '&#10006;'}
+                    {verifyResult.matched ? '✔' : '✖'}
                   </span>
                 </div>
                 <h3
@@ -698,7 +744,9 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                 <div className="space-y-3">
                   <p className="text-center text-neutral-600">
                     The captured face does not match the enrolled face for this
-                    student.
+                    student. Hold the phone at face height in good light and try
+                    again. If it keeps failing, the parent can redo face set-up
+                    on the student&apos;s card.
                   </p>
                   <div className="flex flex-col space-y-2">
                     <button
