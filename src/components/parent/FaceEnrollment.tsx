@@ -10,8 +10,11 @@
 
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { apiFetch } from '@/lib/api-client';
+import { FACE_CONSENT_VERSION } from '@/lib/face-consent';
+import { estimateYaw } from '@/lib/face-liveness';
 import { FaceScanner } from '@/components/shared/FaceScanner';
 import type { FaceDetectionResult } from '@/types';
 
@@ -21,6 +24,40 @@ interface FaceEnrollmentProps {
   onSuccess: () => void;
   onCancel: () => void;
   onSkip?: () => void;
+}
+
+/** Front-facing captures averaged into the main template. */
+const FRONT_SAMPLES = 3;
+const MIN_GAP_MS = 500;
+/** Head counts as facing the camera within this yaw, turned beyond TURNED. */
+const FACING = 0.08;
+const TURNED = 0.15;
+/** Same-face limits on the client; the server checks again. */
+const MAX_FRONT_DISTANCE = 0.35;
+const MAX_VIEW_DISTANCE = 0.5;
+
+type Pose = 'front' | 'side' | 'other_side';
+
+const POSE_PROMPT: Record<Pose, string> = {
+  front: 'Look straight at the camera and hold still',
+  side: 'Now turn your head slowly to one side',
+  other_side: 'And slowly to the other side',
+};
+
+function averageDescriptors(samples: number[][]): number[] {
+  const first = samples[0] ?? [];
+  return first.map(
+    (_, i) => samples.reduce((sum, d) => sum + (d[i] ?? 0), 0) / samples.length
+  );
+}
+
+function distance(a: number[], b: number[]): number {
+  return Math.sqrt(a.reduce((sum, v, i) => sum + (v - (b[i] ?? 0)) ** 2, 0));
+}
+
+function yawOf(result: FaceDetectionResult): number | null {
+  const positions = result.landmarks?.positions;
+  return positions ? estimateYaw(positions) : null;
 }
 
 type Step = 'consent' | 'capture' | 'confirm' | 'saving' | 'success' | 'error';
@@ -41,18 +78,106 @@ export function FaceEnrollment({
   );
   const [error, setError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(true);
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [pose, setPose] = useState<Pose>('front');
+  const [views, setViews] = useState<number[][]>([]);
+  const frontRef = useRef<FaceDetectionResult[]>([]);
+  const frontTemplate = useRef<number[] | null>(null);
+  const firstSide = useRef<{ yaw: number; descriptor: number[] } | null>(null);
+  const lastSampleAt = useRef(0);
 
-  // Handle face detection
+  const restart = useCallback((message: string | null) => {
+    frontRef.current = [];
+    frontTemplate.current = null;
+    firstSide.current = null;
+    setViews([]);
+    setPose('front');
+    setError(message);
+  }, []);
+
+  /**
+   * Guided capture after the scanner's blink check: two captures facing the
+   * camera, then the head turned to one side and to the other. A turning
+   * head shows a real person rather than a photo held up, and every view
+   * must be the same face.
+   */
   const handleFaceDetected = useCallback(
     (result: FaceDetectionResult) => {
-      // Only capture if quality is sufficient and we haven't captured yet
-      if (result.qualityScore >= 0.7 && isCapturing) {
-        setIsCapturing(false);
-        setCapturedFace(result);
-        setStep('confirm');
+      if (!isCapturing) {
+        return;
       }
+      const now = Date.now();
+      if (now - lastSampleAt.current < MIN_GAP_MS) {
+        return;
+      }
+      const yaw = yawOf(result);
+      if (yaw === null) {
+        return;
+      }
+
+      if (pose === 'front') {
+        if (Math.abs(yaw) > FACING || result.qualityScore < 0.7) {
+          return;
+        }
+        lastSampleAt.current = now;
+        frontRef.current = [...frontRef.current, result];
+        if (frontRef.current.length < FRONT_SAMPLES) {
+          return;
+        }
+        const descriptors = frontRef.current.map(r => r.descriptor);
+        const frontAgrees = descriptors.every((a, n) =>
+          descriptors
+            .slice(n + 1)
+            .every(b => distance(a, b) <= MAX_FRONT_DISTANCE)
+        );
+        if (!frontAgrees) {
+          restart(
+            'The captures did not match each other. Make sure only the child is in view, then hold still.'
+          );
+          return;
+        }
+        frontTemplate.current = averageDescriptors(descriptors);
+        setError(null);
+        setPose('side');
+        return;
+      }
+
+      const front = frontTemplate.current;
+      if (!front || Math.abs(yaw) < TURNED) {
+        return;
+      }
+      if (distance(front, result.descriptor) > MAX_VIEW_DISTANCE) {
+        restart(
+          'That did not look like the same face. Make sure only the child is in view and start again.'
+        );
+        return;
+      }
+
+      if (pose === 'side') {
+        lastSampleAt.current = now;
+        firstSide.current = { yaw, descriptor: result.descriptor };
+        setViews([result.descriptor]);
+        setPose('other_side');
+        return;
+      }
+
+      // Other side: the head must have turned the opposite way.
+      const first = firstSide.current;
+      if (!first || Math.sign(yaw) === Math.sign(first.yaw)) {
+        return;
+      }
+      lastSampleAt.current = now;
+      const allViews = [first.descriptor, result.descriptor];
+      setViews(allViews);
+      setIsCapturing(false);
+      setCapturedFace({
+        ...result,
+        descriptor: front,
+        qualityScore: Math.min(...frontRef.current.map(r => r.qualityScore)),
+      });
+      setStep('confirm');
     },
-    [isCapturing]
+    [isCapturing, pose, restart]
   );
 
   // Handle capture error
@@ -66,8 +191,8 @@ export function FaceEnrollment({
   // Retry capture
   const handleRetry = useCallback(() => {
     setCapturedFace(null);
+    restart(null);
     setIsCapturing(true);
-    setError(null);
     setStep('capture');
   }, []);
 
@@ -81,7 +206,7 @@ export function FaceEnrollment({
     setError(null);
 
     try {
-      const response = await fetch('/api/student/face-enroll', {
+      const response = await apiFetch('/api/student/face-enroll', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,6 +215,9 @@ export function FaceEnrollment({
           studentId,
           descriptor: capturedFace.descriptor,
           qualityScore: capturedFace.qualityScore,
+          consent: { given: true, version: FACE_CONSENT_VERSION },
+          samples: FRONT_SAMPLES,
+          views,
           metadata: {
             device: navigator.userAgent,
             browser: getBrowserName(),
@@ -157,7 +285,8 @@ export function FaceEnrollment({
                 </li>
                 <li className="flex items-start">
                   <span className="mr-2">&#128465;</span>
-                  You can delete face data at any time from settings
+                  You can delete the face data at any time from the student's
+                  card, and it is erased straight away
                 </li>
                 <li className="flex items-start">
                   <span className="mr-2">&#128101;</span>
@@ -180,12 +309,28 @@ export function FaceEnrollment({
               </ol>
             </div>
 
+            <label className="flex items-start gap-3 rounded-xl border border-neutral-300 p-4 text-sm text-neutral-800">
+              <input
+                type="checkbox"
+                className="mt-1 h-5 w-5"
+                checked={consentGiven}
+                onChange={e => setConsentGiven(e.target.checked)}
+              />
+              <span>
+                I have parental responsibility for {studentName} and I agree to
+                a face template being stored and used only to confirm that{' '}
+                {studentName} is present when a teacher checks in or out. I can
+                withdraw this at any time, and QR codes still work without it.
+              </span>
+            </label>
+
             <div className="flex flex-col space-y-3">
               <button
                 onClick={() => setStep('capture')}
-                className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors"
+                disabled={!consentGiven}
+                className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 disabled:bg-neutral-300 text-white font-medium rounded-xl transition-colors"
               >
-                I Agree - Start Enrollment
+                Start face capture
               </button>
               {onSkip && (
                 <button
@@ -219,8 +364,7 @@ export function FaceEnrollment({
                 Position Face in Frame
               </h2>
               <p className="text-neutral-600 text-sm">
-                Look directly at the camera with good lighting. Hold still when
-                quality is good.
+                Blink once when asked, then: {POSE_PROMPT[pose]}.
               </p>
             </div>
 
@@ -234,7 +378,8 @@ export function FaceEnrollment({
               mode="enroll"
               onFaceDetected={handleFaceDetected}
               onError={handleCaptureError}
-              minQualityScore={0.7}
+              minQualityScore={0.6}
+              requireLiveness
               enabled={isCapturing}
             />
 

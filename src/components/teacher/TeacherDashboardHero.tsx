@@ -124,7 +124,7 @@ export default function TeacherDashboardHero({
                   onClick={onCheckIn}
                   className="bg-white text-emerald-900 hover:bg-emerald-50"
                 >
-                  📍 Check In
+                  {activeSessions > 0 ? '📍 Check Out' : '📍 Check In'}
                 </LiquidButton>
               )}
               {onViewSchedule && (

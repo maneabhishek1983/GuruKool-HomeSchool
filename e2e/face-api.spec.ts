@@ -1,3 +1,9 @@
+import { FACE_CONSENT_VERSION } from '../src/lib/face-consent';
+
+/** Two slightly moved copies of a descriptor, standing in for turned views. */
+function turnedViews(descriptor: number[]): number[][] {
+  return [0.02, -0.02].map(by => descriptor.map(v => v + by));
+}
 import { test, expect, request as pwRequest } from '@playwright/test';
 import {
   ensureTestStudent,
@@ -114,6 +120,8 @@ test.describe('face recognition API — critical paths', () => {
         studentId,
         descriptor: FACE_FIXTURES.enrolled(),
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
+        views: turnedViews(FACE_FIXTURES.enrolled()),
       },
     });
 
@@ -146,9 +154,31 @@ test.describe('face recognition API — critical paths', () => {
         studentId,
         descriptor: [0.1, 0.2, 0.3], // 3 floats, not 128
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
       },
     });
     expect(res.status()).toBe(400);
+    await ctx.dispose();
+  });
+
+  test('POST /api/student/face-enroll refuses enrolment without consent', async ({
+    baseURL,
+  }) => {
+    const ctx = await pwRequest.newContext({
+      baseURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${parentToken}` },
+    });
+    const descriptor = Array.from({ length: 128 }, (_, i) => (i % 7) / 10);
+    for (const consent of [
+      undefined,
+      { given: false, version: FACE_CONSENT_VERSION },
+      { given: true, version: 'old-wording' },
+    ]) {
+      const res = await ctx.post('/api/student/face-enroll', {
+        data: { studentId, descriptor, qualityScore: 0.9, consent },
+      });
+      expect(res.status()).toBe(400);
+    }
     await ctx.dispose();
   });
 
@@ -425,7 +455,7 @@ test.describe('face recognition API — critical paths', () => {
   // ---------------------------------------------------------------------------
   // 7. Deletion (GDPR-style erasure)
   // ---------------------------------------------------------------------------
-  test('DELETE /api/student/face-enroll deactivates the enrollment', async ({
+  test('DELETE /api/student/face-enroll erases the enrollment', async ({
     baseURL,
   }) => {
     await seedFaceEnrollment({

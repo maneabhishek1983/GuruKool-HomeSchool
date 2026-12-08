@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { requireTeacherOrAdmin } from '@/lib/auth-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { decryptFaceDescriptor } from '@/lib/face-encryption';
+import { decryptFaceDescriptorSet } from '@/lib/face-encryption';
 import {
-  compareFaceDescriptors,
+  compareWithDescriptorSet,
   validateDescriptor,
   CURRENT_DESCRIPTOR_VERSION,
 } from '@/lib/face-matching';
@@ -363,13 +363,14 @@ export const POST = withRedisRateLimit({
           : typeof raw === 'string' && raw.startsWith('\\x')
             ? Buffer.from(raw.slice(2), 'hex')
             : Buffer.from(raw as unknown as ArrayBuffer);
-        const enrolledDescriptor = await decryptFaceDescriptor(
+        const enrolledViews = await decryptFaceDescriptorSet(
           Buffer.from(encryptedBuffer)
         );
 
         // Compare descriptors (SERVER-SIDE CALCULATION)
-        const matchResult = compareFaceDescriptors(
-          enrolledDescriptor,
+        // Match the front template only (the first in the record).
+        const matchResult = compareWithDescriptorSet(
+          enrolledViews.slice(0, 1),
           capturedDescriptor
         );
 

@@ -211,3 +211,25 @@ export function detectBlinkInSequence(
   }
   return false;
 }
+
+/**
+ * How far the head is turned, from the 68 face landmarks: the nose tip's
+ * offset from the middle of the jaw, as a share of face width. About 0 when
+ * facing the camera; around ±0.15 or more when clearly turned. The sign
+ * depends on the camera's mirroring, so callers should ask for "one side,
+ * then the other" rather than left and right.
+ */
+export function estimateYaw(landmarks: readonly Point2D[]): number | null {
+  const jawLeft = landmarks[0];
+  const jawRight = landmarks[16];
+  const nose = landmarks[30];
+  if (!jawLeft || !jawRight || !nose) {
+    return null;
+  }
+  const width = jawRight.x - jawLeft.x;
+  if (Math.abs(width) < 1) {
+    return null;
+  }
+  const middle = (jawLeft.x + jawRight.x) / 2;
+  return (nose.x - middle) / width;
+}

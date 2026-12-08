@@ -1,3 +1,9 @@
+import { FACE_CONSENT_VERSION } from '../src/lib/face-consent';
+
+/** Two slightly moved copies of a descriptor, standing in for turned views. */
+function turnedViews(descriptor: number[]): number[][] {
+  return [0.02, -0.02].map(by => descriptor.map(v => v + by));
+}
 import { test, expect, request as pwRequest } from '@playwright/test';
 import {
   ensureTestStudent,
@@ -266,6 +272,8 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: FACE_FIXTURES.enrolled(),
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
+        views: turnedViews(FACE_FIXTURES.enrolled()),
       },
     });
     // requireParentOrAdmin rejects teachers entirely.
@@ -401,6 +409,8 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: makeDescriptor(1),
         qualityScore: 0.85,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
+        views: turnedViews(makeDescriptor(1)),
       },
     });
     expect(first.status()).toBe(201);
@@ -411,6 +421,8 @@ test.describe('face recognition API — extended flows', () => {
         studentId,
         descriptor: makeDescriptor(2),
         qualityScore: 0.9,
+        consent: { given: true, version: FACE_CONSENT_VERSION },
+        views: turnedViews(makeDescriptor(2)),
       },
     });
     expect(second.status()).toBe(201);

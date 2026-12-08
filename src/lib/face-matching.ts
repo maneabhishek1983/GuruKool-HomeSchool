@@ -282,3 +282,38 @@ export function calculateDescriptorNorm(descriptor: number[]): number {
   }
   return Math.sqrt(normSquared);
 }
+
+/**
+ * Largest distance allowed between the front view and a turned view at
+ * enrolment. Turning the head moves a descriptor somewhat; this catches a
+ * clearly different face coming into view, though a close relative can
+ * still fall inside it, which is why turned views are never matched.
+ */
+export const MAX_ENROLMENT_VIEW_DISTANCE = 0.5;
+
+/**
+ * Checks that every view captured at enrolment is the same face as the
+ * front view, so a template cannot mix two people.
+ */
+export function enrolmentViewsAgree(
+  front: number[],
+  views: number[][]
+): boolean {
+  return views.every(
+    view =>
+      calculateEuclideanDistance(front, view) <= MAX_ENROLMENT_VIEW_DISTANCE
+  );
+}
+
+/**
+ * Compares a captured face with every stored view and keeps the closest.
+ */
+export function compareWithDescriptorSet(
+  enrolled: number[][],
+  captured: number[]
+): ReturnType<typeof compareFaceDescriptors> {
+  const results = enrolled.map(view => compareFaceDescriptors(view, captured));
+  return results.reduce((best, next) =>
+    next.distance < best.distance ? next : best
+  );
+}
