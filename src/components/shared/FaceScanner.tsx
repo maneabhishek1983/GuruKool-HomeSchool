@@ -422,7 +422,13 @@ export function FaceScanner({
       }
 
       try {
-        const detection = await detectFace(videoRef.current);
+        // Until the blink or head turn is seen, skip the descriptor: frames
+        // come about twice as often, so a quick blink is less likely to fall
+        // between two of them. Nothing is passed on in that time anyway.
+        const waitingForLiveness = livenessRequired && !livenessRef.current;
+        const detection = await detectFace(videoRef.current, {
+          withDescriptor: !waitingForLiveness,
+        });
         // The scanner may have closed (for example after a match) or a
         // newer loop taken over while this frame was being read.
         if (
@@ -553,7 +559,7 @@ export function FaceScanner({
                 const furthest = Math.max(
                   ...recent.map(h => Math.abs(h.yaw - start))
                 );
-                if (furthest >= 0.08 && Math.abs(yaw - start) <= 0.04) {
+                if (furthest >= 0.06 && Math.abs(yaw - start) <= 0.03) {
                   setLivenessSatisfied(true);
                   yawHistoryRef.current = [];
                 }
@@ -588,13 +594,18 @@ export function FaceScanner({
             if (distanceHint) {
               setStatusMessage(distanceHint);
             } else if (livenessRequired && !livenessRef.current) {
-              setStatusMessage('Blink, or turn your head a little and back');
+              setStatusMessage(
+                'Blink slowly, or turn your head a little and back'
+              );
             } else {
               setStatusMessage(quality.message);
             }
 
             // Callback only when quality is sufficient AND liveness was satisfied.
+            // A quick frame (taken while waiting for the blink) has no
+            // descriptor, so it is never passed on.
             if (
+              detection.descriptor.length > 0 &&
               qualityScore >= minQualityRef.current &&
               (livenessRef.current || !livenessRequired)
             ) {

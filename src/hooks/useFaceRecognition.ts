@@ -6,7 +6,10 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { FaceRecognitionService } from '@/services/face-recognition.service';
+import {
+  FaceRecognitionService,
+  type DetectOptions,
+} from '@/services/face-recognition.service';
 import type { FaceDetectionResult } from '@/types';
 
 export interface UseFaceRecognitionOptions {
@@ -30,7 +33,10 @@ export interface UseFaceRecognitionReturn {
   /** Load models manually */
   loadModels: () => Promise<void>;
   /** Detect face in video element */
-  detectFace: (video: HTMLVideoElement) => Promise<FaceDetectionResult | null>;
+  detectFace: (
+    video: HTMLVideoElement,
+    options?: DetectOptions
+  ) => Promise<FaceDetectionResult | null>;
   /** Get quality assessment */
   assessQuality: (
     score: number,
@@ -138,13 +144,16 @@ export function useFaceRecognition(
 
   // Detect face
   const detectFace = useCallback(
-    async (video: HTMLVideoElement): Promise<FaceDetectionResult | null> => {
+    async (
+      video: HTMLVideoElement,
+      options?: DetectOptions
+    ): Promise<FaceDetectionResult | null> => {
       const service = serviceRef.current;
       if (!service || !service.isReady()) {
         throw new Error('Face recognition not ready. Load models first.');
       }
 
-      return service.detectFace(video);
+      return service.detectFace(video, options);
     },
     []
   );
