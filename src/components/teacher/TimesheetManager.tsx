@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { createClient } from '@supabase/supabase-js';
+import { apiFetch } from '@/lib/api-client';
+import { TimesheetService } from '@/services/timesheet.service';
 
 interface TimesheetEntry {
   id: string;
@@ -26,12 +27,6 @@ interface TimesheetManagerProps {
   onClose?: () => void;
   onStartSession?: () => void;
 }
-
-// Create Supabase client
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
 
 export const TimesheetManager: React.FC<TimesheetManagerProps> = ({
   teacherId,
@@ -81,19 +76,10 @@ export const TimesheetManager: React.FC<TimesheetManagerProps> = ({
   const loadTimesheets = useCallback(async () => {
     setLoading(true);
     try {
-      // Try to fetch from API first (uses admin client to bypass RLS)
-      const teacherIdsToCheck = [teacherId];
-      if (userId && userId !== teacherId) {
-        teacherIdsToCheck.push(userId);
-      }
-
-      // Fetch active session
-      const activeResponse = await fetch(
-        `/api/teacher-sessions/active?userId=${userId}`
-      );
+      // Session in progress, if any.
+      const activeResponse = await apiFetch('/api/teacher-sessions/active');
       if (activeResponse.ok) {
         const activeData = await activeResponse.json();
-        // API returns { activeSession: {...} | null }
         if (activeData.activeSession) {
           const session = activeData.activeSession;
           setActiveSession({
@@ -109,40 +95,30 @@ export const TimesheetManager: React.FC<TimesheetManagerProps> = ({
         }
       }
 
-      // Fetch session history from teacher_sessions
-      const { data: sessions, error } = await supabase
-        .from('teacher_sessions')
-        .select(
-          `
-          id,
-          teacher_id,
-          student_id,
-          session_start,
-          session_end,
-          duration_minutes,
-          notes,
-          students:student_id (name)
-        `
-        )
-        .in('teacher_id', teacherIdsToCheck)
-        .not('session_end', 'is', null)
-        .order('session_start', { ascending: false })
-        .limit(50);
+      // Completed sessions from the last 90 days.
+      const to = new Date();
+      const from = new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000);
+      const timesheet = await TimesheetService.fetchTimesheet({ from, to });
 
-      if (error) {
-        console.error('Error fetching sessions:', error);
-      } else if (sessions) {
-        const formattedSessions: TimesheetEntry[] = sessions.map((s: any) => ({
-          id: s.id,
-          teacher_id: s.teacher_id,
-          student_id: s.student_id,
-          student_name: s.students?.name || 'Unknown Student',
-          session_start: s.session_start,
-          session_end: s.session_end,
-          duration_minutes: s.duration_minutes,
-          status: 'completed' as const,
-          notes: s.notes,
-        }));
+      if (timesheet) {
+        const formattedSessions: TimesheetEntry[] = timesheet.entries
+          .filter(entry => entry.status === 'checked_out')
+          .map(entry => ({
+            id: entry.id,
+            teacher_id: entry.teacherId,
+            student_id: entry.studentId,
+            student_name: entry.studentName,
+            parent_id: entry.parentId,
+            session_start: entry.checkInTime,
+            ...(entry.checkOutTime ? { session_end: entry.checkOutTime } : {}),
+            ...(entry.durationMinutes !== null
+              ? { duration_minutes: entry.durationMinutes }
+              : {}),
+            ...(entry.rate !== null ? { hourly_rate: entry.rate } : {}),
+            ...(entry.amount !== null ? { total_amount: entry.amount } : {}),
+            status: 'completed' as const,
+            ...(entry.notes ? { notes: entry.notes } : {}),
+          }));
         setTimesheets(formattedSessions);
       }
     } catch (error) {

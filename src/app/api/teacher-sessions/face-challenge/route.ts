@@ -5,6 +5,12 @@ import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { requireTeacherOrAdmin } from '@/lib/auth-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { issueChallengeToken } from '@/lib/webauthn-challenge-token';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  getStudentRecord,
+  getTeacherForStudent,
+  getTeacherRecordsForUser,
+} from '@/lib/teacher-context';
 
 /**
  * POST /api/teacher-sessions/face-challenge
@@ -34,7 +40,7 @@ export const POST = withRedisRateLimit({
   max: 30,
   windowMs: 60 * 1000,
 })(
-  requireTeacherOrAdmin(async (request, { user, supabase }) => {
+  requireTeacherOrAdmin(async (request, { user, authUser }) => {
     try {
       const body = await request.json();
       const parsed = requestSchema.safeParse(body);
@@ -49,47 +55,28 @@ export const POST = withRedisRateLimit({
       }
       const { studentId } = parsed.data;
 
-      // Resolve teacher row for this auth user.
-      const { data: teacher, error: teacherError } = await supabase
-        .from('teachers')
-        .select('id')
-        .eq('user_id', user.id)
-        .single();
-
-      if (teacherError || !teacher) {
+      // Resolve which of this user's teacher profiles is assigned to the
+      // student. Same rule as /verify-face and /check-in-face.
+      const admin = getSupabaseAdmin() as unknown as SupabaseClient;
+      const teacherRecords = await getTeacherRecordsForUser(admin, authUser);
+      if (teacherRecords.length === 0) {
         return NextResponse.json(
           { error: 'Teacher profile not found' },
           { status: 404 }
         );
       }
 
-      const teacherId = String((teacher as { id: string }).id);
-      const admin = getSupabaseAdmin();
+      const studentRecord = await getStudentRecord(admin, studentId);
+      const teacher = studentRecord
+        ? await getTeacherForStudent(
+            admin,
+            teacherRecords,
+            studentRecord,
+            user.id
+          )
+        : null;
 
-      // Authorization: teacher must be assigned to the student. Same check
-      // as /verify-face — either via teacher_assignments table or the
-      // students.assigned_teachers array.
-      const { data: assignment } = await admin
-        .from('teacher_assignments')
-        .select('id')
-        .eq('teacher_id', teacherId)
-        .eq('student_id', studentId)
-        .maybeSingle();
-
-      let authorized = !!assignment;
-      if (!authorized) {
-        const { data: student } = await admin
-          .from('students')
-          .select('assigned_teachers')
-          .eq('id', studentId)
-          .maybeSingle();
-        const assigned =
-          (student as { assigned_teachers?: string[] } | null)
-            ?.assigned_teachers ?? [];
-        authorized = Array.isArray(assigned) && assigned.includes(teacherId);
-      }
-
-      if (!authorized) {
+      if (!teacher) {
         return NextResponse.json(
           { error: 'Not authorized to verify this student' },
           { status: 403 }

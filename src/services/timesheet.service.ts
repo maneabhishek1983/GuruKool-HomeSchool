@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api-client';
 import QRCode from 'qrcode';
 import { TeacherSession } from '@/services/teacher-qr.service';
 
@@ -45,7 +46,12 @@ export interface CheckInOutData {
 export interface MonthlyTimesheetSummary {
   totalHours: number;
   totalSessions: number;
+  /** Total in the single currency used, or 0 when there is none or several. */
   totalEarnings: number;
+  /** Earnings per currency, e.g. { GBP: 240 }. */
+  earnings: Record<string, number>;
+  /** Completed sessions with no applicable hourly rate. */
+  sessionsWithoutRate: number;
   sessionsByDate: Record<string, any>;
   byStudent: Record<
     string,
@@ -68,9 +74,52 @@ export interface MonthlyTimesheetSummary {
     checkInTime: Date;
     checkOutTime: Date | null;
     studentName: string;
+    teacherName: string;
     subject: string;
     hours: number;
+    rate: number | null;
+    currency: string | null;
+    amount: number | null;
+    verificationMethod: string;
+    notes: string;
   }>;
+}
+
+/** One line of the time record, as returned by GET /api/timesheet. */
+export interface TimesheetLine {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  studentId: string;
+  studentName: string;
+  parentId: string;
+  subject: string;
+  checkInTime: string;
+  checkOutTime: string | null;
+  durationMinutes: number | null;
+  hours: number | null;
+  status: 'checked_in' | 'checked_out';
+  verificationMethod: string;
+  locationVerified: boolean;
+  notes: string;
+  rate: number | null;
+  currency: string | null;
+  amount: number | null;
+}
+
+export interface TimesheetResponse {
+  role: 'teacher' | 'parent';
+  from: string;
+  to: string;
+  entries: TimesheetLine[];
+  totals: {
+    sessions: number;
+    openSessions: number;
+    minutes: number;
+    hours: number;
+    amounts: Record<string, number>;
+    sessionsWithoutRate: number;
+  };
 }
 
 export class TimesheetService {
@@ -673,95 +722,125 @@ export class TimesheetService {
   }
 
   /**
-   * Get monthly timesheet summary for teacher
-   * FIXED: Now properly implemented using queryBothSystems
+   * The signed-in user's time record for a period, with student and teacher
+   * names, durations and amounts. A teacher gets their own sessions, a
+   * parent gets the sessions worked for their children.
    */
-  static async getMonthlyTimesheetSummary(
-    teacherId: string,
-    month: number,
-    year: number
-  ): Promise<MonthlyTimesheetSummary | null> {
+  static async fetchTimesheet(range: {
+    month?: number;
+    year?: number;
+    from?: Date;
+    to?: Date;
+  }): Promise<TimesheetResponse | null> {
     try {
-      // Calculate date range for the month
-      const startDate = new Date(year, month - 1, 1);
-      const endDate = new Date(year, month, 0, 23, 59, 59, 999);
-
-      // Get all entries for the month (from BOTH systems)
-      const entries = await this.getTeacherTimesheet(
-        teacherId,
-        startDate,
-        endDate
-      );
-
-      // Filter completed entries only
-      const completedEntries = entries.filter(
-        e => e.status === 'checked_out' && e.duration_minutes
-      );
-
-      // Calculate totals
-      const totalMinutes = completedEntries.reduce(
-        (sum, e) => sum + (e.duration_minutes || 0),
-        0
-      );
-      const totalHours = Math.round((totalMinutes / 60) * 100) / 100;
-
-      // Group by student
-      const byStudent: Record<string, any> = {};
-      completedEntries.forEach(entry => {
-        if (!byStudent[entry.student_id]) {
-          byStudent[entry.student_id] = {
-            studentName: `Student ${entry.student_id.slice(0, 8)}`, // TODO: Fetch actual student name
-            sessions: 0,
-            hours: 0,
-          };
+      const params = new URLSearchParams();
+      if (range.from && range.to) {
+        params.set('from', range.from.toISOString());
+        params.set('to', range.to.toISOString());
+      } else {
+        if (range.month) {
+          params.set('month', String(range.month));
         }
-        const student = byStudent[entry.student_id];
-        if (student) {
-          student.sessions += 1;
-          student.hours +=
-            Math.round(((entry.duration_minutes || 0) / 60) * 100) / 100;
+        if (range.year) {
+          params.set('year', String(range.year));
         }
-      });
-
-      // Group by date
-      const sessionsByDate: Record<string, any[]> = {};
-      completedEntries.forEach(entry => {
-        const dateKey = new Date(entry.check_in_time)
-          .toISOString()
-          .split('T')[0];
-        if (dateKey) {
-          if (!sessionsByDate[dateKey]) {
-            sessionsByDate[dateKey] = [];
-          }
-          sessionsByDate[dateKey]?.push(entry);
-        }
-      });
-
-      return {
-        totalHours,
-        totalSessions: completedEntries.length,
-        totalEarnings: 0, // TODO: Calculate based on hourly rate if available
-        sessionsByDate,
-        byStudent,
-        bySubject: {}, // TODO: Implement if subject tracking is added
-        entries: completedEntries.map(e => ({
-          id: e.id,
-          checkInTime: new Date(e.check_in_time),
-          checkOutTime: e.check_out_time ? new Date(e.check_out_time) : null,
-          studentName: `Student ${e.student_id.slice(0, 8)}`,
-          subject: '', // TODO: Add subject field if available
-          hours: Math.round(((e.duration_minutes || 0) / 60) * 100) / 100,
-        })),
-      };
+      }
+      const response = await apiFetch(`/api/timesheet?${params.toString()}`);
+      if (!response.ok) {
+        return null;
+      }
+      return (await response.json()) as TimesheetResponse;
     } catch (error) {
-      console.error('Error getting monthly timesheet summary:', error);
+      console.error('Error fetching timesheet:', error);
       return null;
     }
   }
 
   /**
-   * Export monthly timesheet as CSV
-   * FIXED: Now properly implemented using getMonthlyTimesheetSummary
+   * Monthly timesheet summary for the signed-in teacher (or parent).
+   * `_teacherId` is kept for older callers; the server works out whose
+   * record to return from the session.
+   */
+  static async getMonthlyTimesheetSummary(
+    _teacherId: string,
+    month: number,
+    year: number
+  ): Promise<MonthlyTimesheetSummary | null> {
+    // The calendar month in the viewer's own time zone.
+    const from = new Date(year, month - 1, 1, 0, 0, 0, 0);
+    const to = new Date(year, month, 0, 23, 59, 59, 999);
+
+    const timesheet = await this.fetchTimesheet({ from, to });
+    if (!timesheet) {
+      return null;
+    }
+
+    const completed = timesheet.entries.filter(
+      entry => entry.status === 'checked_out'
+    );
+
+    const byStudent: MonthlyTimesheetSummary['byStudent'] = {};
+    const bySubject: MonthlyTimesheetSummary['bySubject'] = {};
+    const sessionsByDate: Record<string, TimesheetLine[]> = {};
+
+    for (const entry of completed) {
+      const hours = entry.hours ?? 0;
+
+      const student = (byStudent[entry.studentId] ??= {
+        studentName: entry.studentName,
+        sessions: 0,
+        hours: 0,
+      });
+      student.sessions += 1;
+      student.hours = Math.round((student.hours + hours) * 100) / 100;
+
+      const subjectKey = entry.subject || 'General';
+      const subject = (bySubject[subjectKey] ??= {
+        subjectName: subjectKey,
+        sessions: 0,
+        hours: 0,
+      });
+      subject.sessions += 1;
+      subject.hours = Math.round((subject.hours + hours) * 100) / 100;
+
+      const checkIn = new Date(entry.checkInTime);
+      const dateKey = `${checkIn.getFullYear()}-${String(checkIn.getMonth() + 1).padStart(2, '0')}-${String(checkIn.getDate()).padStart(2, '0')}`;
+      (sessionsByDate[dateKey] ??= []).push(entry);
+    }
+
+    const currencies = Object.keys(timesheet.totals.amounts);
+    const onlyCurrency = currencies.length === 1 ? currencies[0] : undefined;
+
+    return {
+      totalHours: timesheet.totals.hours,
+      totalSessions: timesheet.totals.sessions,
+      totalEarnings: onlyCurrency
+        ? (timesheet.totals.amounts[onlyCurrency] ?? 0)
+        : 0,
+      earnings: timesheet.totals.amounts,
+      sessionsWithoutRate: timesheet.totals.sessionsWithoutRate,
+      sessionsByDate,
+      byStudent,
+      bySubject,
+      entries: completed.map(entry => ({
+        id: entry.id,
+        checkInTime: new Date(entry.checkInTime),
+        checkOutTime: entry.checkOutTime ? new Date(entry.checkOutTime) : null,
+        studentName: entry.studentName,
+        teacherName: entry.teacherName,
+        subject: entry.subject,
+        hours: entry.hours ?? 0,
+        rate: entry.rate,
+        currency: entry.currency,
+        amount: entry.amount,
+        verificationMethod: entry.verificationMethod,
+        notes: entry.notes,
+      })),
+    };
+  }
+
+  /**
+   * Export the monthly timesheet as CSV.
    */
   static async exportMonthlyTimesheetCSV(
     teacherId: string,
@@ -778,45 +857,66 @@ export class TimesheetService {
         return null;
       }
 
-      // CSV header
-      let csv =
-        'Date,Check In Time,Check Out Time,Duration (hours),Student,Subject,Notes\n';
-
-      // CSV rows
-      summary.entries.forEach(entry => {
-        const date = entry.checkInTime.toLocaleDateString('en-US');
-        const checkIn = entry.checkInTime.toLocaleTimeString('en-US', {
+      // Quote every text field, and neutralise leading = + - @ so a cell
+      // cannot be read as a formula when the file is opened in a spreadsheet.
+      const cell = (value: string) => {
+        const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const time = (date: Date) =>
+        date.toLocaleTimeString('en-GB', {
           hour: '2-digit',
           minute: '2-digit',
         });
-        const checkOut = entry.checkOutTime
-          ? entry.checkOutTime.toLocaleTimeString('en-US', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : '';
-        const hours = entry.hours.toFixed(2);
-        const student = entry.studentName;
-        const subject = entry.subject || '';
 
-        // Escape quotes in fields for CSV safety
-        const escapeCsv = (str: string) => `"${str.replace(/"/g, '""')}"`;
+      const lines: string[] = [
+        'Date,Check In,Check Out,Hours,Student,Teacher,Subject,Verified By,Rate,Currency,Amount,Notes',
+      ];
 
-        csv += `${escapeCsv(date)},${escapeCsv(checkIn)},${escapeCsv(checkOut)},${hours},${escapeCsv(student)},${escapeCsv(subject)},""\n`;
-      });
+      // Oldest first reads naturally on a timesheet.
+      const ordered = [...summary.entries].sort(
+        (a, b) => a.checkInTime.getTime() - b.checkInTime.getTime()
+      );
+      for (const entry of ordered) {
+        lines.push(
+          [
+            cell(entry.checkInTime.toLocaleDateString('en-GB')),
+            cell(time(entry.checkInTime)),
+            cell(entry.checkOutTime ? time(entry.checkOutTime) : ''),
+            entry.hours.toFixed(2),
+            cell(entry.studentName),
+            cell(entry.teacherName),
+            cell(entry.subject || ''),
+            cell(entry.verificationMethod.replace(/_/g, ' ')),
+            entry.rate === null ? '' : entry.rate.toFixed(2),
+            cell(entry.currency ?? ''),
+            entry.amount === null ? '' : entry.amount.toFixed(2),
+            cell(entry.notes || ''),
+          ].join(',')
+        );
+      }
 
-      // Summary rows
-      csv += '\n';
-      csv += `Total Sessions,,,,${summary.totalSessions}\n`;
-      csv += `Total Hours,,,,${summary.totalHours.toFixed(2)}\n`;
+      lines.push('');
+      lines.push(`Total Sessions,${summary.totalSessions}`);
+      lines.push(`Total Hours,${summary.totalHours.toFixed(2)}`);
+      for (const [currency, amount] of Object.entries(summary.earnings)) {
+        lines.push(
+          `Total Amount (${currency === 'UNSPECIFIED' ? 'no currency set' : currency}),${amount.toFixed(2)}`
+        );
+      }
+      if (summary.sessionsWithoutRate > 0) {
+        lines.push(`Sessions without a rate,${summary.sessionsWithoutRate}`);
+      }
 
-      // By-student breakdown
-      csv += '\nStudent,Sessions,Hours\n';
-      Object.values(summary.byStudent).forEach((student: any) => {
-        csv += `"${student.studentName}",${student.sessions},${student.hours.toFixed(2)}\n`;
-      });
+      lines.push('');
+      lines.push('Student,Sessions,Hours');
+      for (const student of Object.values(summary.byStudent)) {
+        lines.push(
+          `${cell(student.studentName)},${student.sessions},${student.hours.toFixed(2)}`
+        );
+      }
 
-      return csv;
+      return `${lines.join('\n')}\n`;
     } catch (error) {
       console.error('Error exporting monthly timesheet CSV:', error);
       return null;

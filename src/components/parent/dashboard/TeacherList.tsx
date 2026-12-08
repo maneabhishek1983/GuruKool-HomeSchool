@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { TeacherProfile } from '@/types';
+import TeacherInvite from '@/components/parent/TeacherInvite';
 import {
   LiquidButton,
   SectionTitle,
@@ -98,11 +99,7 @@ export default function TeacherList({
             Add teacher profiles to provide specialized instruction for your
             students.
           </p>
-          <LiquidButton
-            variant="secondary"
-            size="lg"
-            onClick={onAddTeacher}
-          >
+          <LiquidButton variant="secondary" size="lg" onClick={onAddTeacher}>
             Add Your First Teacher
           </LiquidButton>
         </motion.div>
@@ -113,7 +110,7 @@ export default function TeacherList({
           animate="visible"
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
         >
-          {teachers.map((teacher) => (
+          {teachers.map(teacher => (
             <motion.div
               key={teacher.id}
               variants={itemVariants}
@@ -129,9 +126,7 @@ export default function TeacherList({
                     <h3 className="font-semibold text-slate-900">
                       {teacher.name}
                     </h3>
-                    <p className="text-sm text-slate-600">
-                      {teacher.email}
-                    </p>
+                    <p className="text-sm text-slate-600">{teacher.email}</p>
                   </div>
                 </div>
               </div>
@@ -145,12 +140,15 @@ export default function TeacherList({
                 {teacher.hourlyRate && (
                   <div className="text-sm">
                     <p className="text-slate-600 font-medium">Rate:</p>
-                    <p className="text-slate-900">
-                      ${teacher.hourlyRate}/hour
-                    </p>
+                    <p className="text-slate-900">${teacher.hourlyRate}/hour</p>
                   </div>
                 )}
               </div>
+              <TeacherInvite
+                teacherId={teacher.id}
+                teacherName={teacher.name}
+                hasAccount={Boolean(teacher.userId)}
+              />
               <div className="flex space-x-2">
                 <button
                   onClick={() => onViewQRCodes(teacher)}

@@ -1,18 +1,5 @@
-import { supabase, getSupabaseAdmin } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import QRCode from 'qrcode';
-
-// Helper to get the appropriate Supabase client
-// Uses admin client on server-side for bypassing RLS
-function getServerSupabase() {
-  if (typeof window === 'undefined') {
-    try {
-      return getSupabaseAdmin();
-    } catch {
-      return supabase;
-    }
-  }
-  return supabase;
-}
 
 export interface TeacherQRCode {
   id: string;
@@ -73,42 +60,6 @@ export class TeacherQRService {
     }
   }
 
-  // Generate a cryptographically secure signature for QR code validation
-  private static async generateSignature(
-    teacherId: string,
-    studentId: string,
-    parentId: string
-  ): Promise<string> {
-    const secret = process.env.NEXT_PUBLIC_QR_SECRET;
-    if (!secret) {
-      throw new Error('NEXT_PUBLIC_QR_SECRET environment variable is not configured');
-    }
-    const data = `${teacherId}-${studentId}-${parentId}`;
-
-    // Use Web Crypto API for HMAC-SHA256 (works in both browser and Node.js)
-    // Web Crypto API is available in all modern browsers and Node.js 15+
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(secret);
-    const messageData = encoder.encode(data);
-
-    // Import key for HMAC
-    const cryptoKey = await crypto.subtle.importKey(
-      'raw',
-      keyData,
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    );
-
-    // Generate HMAC signature
-    const signature = await crypto.subtle.sign('HMAC', cryptoKey, messageData);
-
-    // Convert to base64 and take first 32 characters for compact representation
-    const signatureArray = Array.from(new Uint8Array(signature));
-    const base64Signature = btoa(String.fromCharCode(...signatureArray));
-    return base64Signature.slice(0, 32); // Use first 32 chars for compact but secure signature
-  }
-
   // Create QR code image from data (iOS optimized)
   static async generateQRCodeImage(qrData: string): Promise<string> {
     try {
@@ -130,20 +81,57 @@ export class TeacherQRService {
     }
   }
 
-  // Create QR codes for a teacher when they're assigned to students
+  /**
+   * The payload stored alongside a QR code record. The code a parent shows
+   * is `GK:{record id}`; this payload is kept for older scanners that read
+   * the JSON form.
+   */
+  private static buildStoredPayload(
+    teacherId: string,
+    studentId: string,
+    parentId: string
+  ): string {
+    return JSON.stringify({
+      type: 'teacher_auth',
+      teacherId,
+      studentId,
+      parentId,
+      timestamp: Date.now(),
+    });
+  }
+
+  /**
+   * Make sure each teacher–student pair has one active QR code, and return
+   * them. An existing active code is reused, so calling this twice is safe.
+   *
+   * Runs as the signed-in parent; RLS only lets a parent create codes for
+   * their own children.
+   */
   static async createTeacherQRCodes(
     teacherId: string,
     studentIds: string[],
     parentId: string
   ): Promise<TeacherQRCode[]> {
     try {
-      // Generate QR codes in parallel for better performance
-      const qrCodePromises = studentIds.map(async studentId => {
-        const qrData = await this.generateQRCodeData(
-          teacherId,
-          studentId,
-          parentId
-        );
+      const qrCodes: TeacherQRCode[] = [];
+
+      for (const studentId of studentIds) {
+        const { data: existing, error: existingError } = await supabase
+          .from('teacher_qr_codes')
+          .select('*')
+          .eq('teacher_id', teacherId)
+          .eq('student_id', studentId)
+          .eq('qr_code_type', 'student_auth')
+          .eq('is_active', true)
+          .limit(1);
+
+        if (existingError) {
+          throw existingError;
+        }
+        if (existing && existing.length > 0) {
+          qrCodes.push(existing[0] as TeacherQRCode);
+          continue;
+        }
 
         const { data, error } = await supabase
           .from('teacher_qr_codes')
@@ -151,7 +139,11 @@ export class TeacherQRService {
             teacher_id: teacherId,
             student_id: studentId,
             parent_id: parentId,
-            qr_code_data: qrData,
+            qr_code_data: this.buildStoredPayload(
+              teacherId,
+              studentId,
+              parentId
+            ),
             qr_code_type: 'student_auth',
             is_active: true,
           })
@@ -161,14 +153,43 @@ export class TeacherQRService {
         if (error) {
           throw error;
         }
-        return data;
-      });
+        qrCodes.push(data as TeacherQRCode);
+      }
 
-      const qrCodes = await Promise.all(qrCodePromises);
       return qrCodes;
     } catch (error) {
       console.error('Error creating teacher QR codes:', error);
       throw new Error('Failed to create teacher QR codes');
+    }
+  }
+
+  /**
+   * Create any QR codes that are missing for students already assigned to
+   * this teacher. Earlier versions could assign a teacher without creating
+   * the code, which left the parent with nothing to show.
+   */
+  static async ensureQRCodesForTeacher(
+    teacherId: string,
+    parentId: string
+  ): Promise<void> {
+    try {
+      const { data: students, error } = await supabase
+        .from('students')
+        .select('id')
+        .eq('parent_id', parentId)
+        .contains('assigned_teachers', [teacherId]);
+
+      if (error || !students || students.length === 0) {
+        return;
+      }
+
+      await this.createTeacherQRCodes(
+        teacherId,
+        students.map((student: { id: string }) => student.id),
+        parentId
+      );
+    } catch (error) {
+      console.error('Error ensuring teacher QR codes:', error);
     }
   }
 
@@ -217,158 +238,6 @@ export class TeacherQRService {
     } catch (error) {
       console.error('Error fetching parent teacher QR codes:', error);
       return [];
-    }
-  }
-
-  // Validate QR code and create session
-  // Supports both simple format (GK:{id}) and legacy JSON format
-  static async validateQRCodeAndCreateSession(
-    qrData: string,
-    sessionType: 'sign_in' | 'sign_out',
-    location?: any,
-    notes?: string
-  ): Promise<TeacherSession | null> {
-    try {
-      // Use admin client on server-side to bypass RLS
-      const db = getServerSupabase();
-      let qrCode;
-
-      // Check if it's the new simple format: GK:{uuid}
-      if (qrData.startsWith('GK:')) {
-        const qrCodeId = qrData.substring(3); // Remove 'GK:' prefix
-
-        // Look up QR code by ID
-        const { data, error } = await db
-          .from('teacher_qr_codes')
-          .select('*')
-          .eq('id', qrCodeId)
-          .eq('is_active', true)
-          .single();
-
-        if (error || !data) {
-          throw new Error(`QR code not found or inactive (ID: ${qrCodeId})`);
-        }
-        qrCode = data;
-      } else {
-        // Legacy JSON format - try to parse
-        try {
-          const parsedData = JSON.parse(qrData);
-
-          if (parsedData.type !== 'teacher_auth') {
-            throw new Error('Invalid QR code type');
-          }
-
-          // Look up QR code by teacher/student/parent IDs
-          const { data, error } = await db
-            .from('teacher_qr_codes')
-            .select('*')
-            .eq('teacher_id', parsedData.teacherId)
-            .eq('student_id', parsedData.studentId)
-            .eq('parent_id', parsedData.parentId)
-            .eq('is_active', true)
-            .single();
-
-          if (error || !data) {
-            throw new Error('QR code not found or inactive');
-          }
-          qrCode = data;
-        } catch (parseError) {
-          if (parseError instanceof Error && parseError.message.includes('QR code')) {
-            throw parseError;
-          }
-          throw new Error('Invalid QR code format. Expected GK:{id} or valid JSON.');
-        }
-      }
-
-      // Check for existing active session for this teacher
-      const { data: existingSession } = await db
-        .from('teacher_sessions')
-        .select('*')
-        .eq('teacher_id', qrCode.teacher_id)
-        .is('session_end', null)
-        .order('session_start', { ascending: false })
-        .limit(1)
-        .single();
-
-      if (sessionType === 'sign_in') {
-        // SIGN IN: Prevent duplicate active sessions
-        if (existingSession) {
-          throw new Error('You already have an active session. Please check out first.');
-        }
-
-        // Create new session
-        const sessionData = {
-          teacher_id: qrCode.teacher_id,
-          student_id: qrCode.student_id,
-          parent_id: qrCode.parent_id,
-          session_type: sessionType,
-          session_start: new Date().toISOString(),
-          location: location || {},
-          notes: notes || '',
-          qr_code_used: qrCode.id,
-        };
-
-        const { data: session, error: sessionError } = await db
-          .from('teacher_sessions')
-          .insert(sessionData)
-          .select()
-          .single();
-
-        if (sessionError) {
-          throw new Error(`Failed to create session: ${sessionError.message}`);
-        }
-
-        // Update QR code usage
-        await db
-          .from('teacher_qr_codes')
-          .update({
-            last_used: new Date().toISOString(),
-            usage_count: qrCode.usage_count + 1,
-          })
-          .eq('id', qrCode.id);
-
-        return session;
-      } else {
-        // SIGN OUT: Update existing active session
-        if (!existingSession) {
-          throw new Error('No active session found. Please check in first.');
-        }
-
-        const sessionEnd = new Date();
-        const sessionStart = new Date(existingSession.session_start);
-        const durationMinutes = Math.round((sessionEnd.getTime() - sessionStart.getTime()) / 60000);
-
-        const { data: updatedSession, error: updateError } = await db
-          .from('teacher_sessions')
-          .update({
-            session_end: sessionEnd.toISOString(),
-            duration_minutes: durationMinutes,
-            session_type: 'sign_out',
-            notes: notes || existingSession.notes,
-          })
-          .eq('id', existingSession.id)
-          .select()
-          .single();
-
-        if (updateError) {
-          throw new Error(`Failed to end session: ${updateError.message}`);
-        }
-
-        // Update QR code usage
-        await db
-          .from('teacher_qr_codes')
-          .update({
-            last_used: new Date().toISOString(),
-            usage_count: qrCode.usage_count + 1,
-          })
-          .eq('id', qrCode.id);
-
-        return updatedSession;
-      }
-    } catch (error) {
-      console.error('Error validating QR code and creating session:', error);
-      // Re-throw the error so the API can show the specific message
-      throw error;
     }
   }
 
@@ -464,12 +333,14 @@ export class TeacherQRService {
     }
   }
 
-  // Regenerate QR code
+  /**
+   * Replace a QR code with a new one. The old code stops working at once,
+   * so use this if a code may have been photographed or shared.
+   */
   static async regenerateQRCode(
     qrCodeId: string
   ): Promise<TeacherQRCode | null> {
     try {
-      // Get existing QR code
       const { data: existingQR, error: fetchError } = await supabase
         .from('teacher_qr_codes')
         .select('*')
@@ -480,26 +351,38 @@ export class TeacherQRService {
         throw fetchError;
       }
 
-      // Generate new QR data
-      const newQRData = await this.generateQRCodeData(
-        existingQR.teacher_id,
-        existingQR.student_id,
-        existingQR.parent_id
-      );
+      const { error: retireError } = await supabase
+        .from('teacher_qr_codes')
+        .update({ is_active: false })
+        .eq('id', qrCodeId);
 
-      // Update QR code
+      if (retireError) {
+        throw retireError;
+      }
+
       const { data, error } = await supabase
         .from('teacher_qr_codes')
-        .update({
-          qr_code_data: newQRData,
-          usage_count: 0,
-          last_used: null,
+        .insert({
+          teacher_id: existingQR.teacher_id,
+          student_id: existingQR.student_id,
+          parent_id: existingQR.parent_id,
+          qr_code_data: this.buildStoredPayload(
+            existingQR.teacher_id,
+            existingQR.student_id,
+            existingQR.parent_id
+          ),
+          qr_code_type: existingQR.qr_code_type || 'student_auth',
+          is_active: true,
         })
-        .eq('id', qrCodeId)
         .select()
         .single();
 
       if (error) {
+        // Put the old code back rather than leave the pair with none.
+        await supabase
+          .from('teacher_qr_codes')
+          .update({ is_active: true })
+          .eq('id', qrCodeId);
         throw error;
       }
       return data;

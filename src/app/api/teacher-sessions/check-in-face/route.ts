@@ -1,262 +1,216 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { requireTeacherOrAdmin } from '@/lib/auth-middleware';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabase-server';
+import {
+  getStudentRecord,
+  getTeacherForStudent,
+  getTeacherRecordsForUser,
+} from '@/lib/teacher-context';
+import {
+  closeSession,
+  findOpenSession,
+  openSession,
+  SessionConflictError,
+} from '@/services/teacher-session-recorder';
 import type { FaceCheckInResponse } from '@/types';
+
+/** How long a successful face verification stays valid for a check-in. */
+const VERIFICATION_WINDOW_MS = 3 * 60 * 1000;
 
 /**
  * Face Check-In Request Schema
  *
- * This should be called AFTER successful face verification
- * The verificationConfidence is the server-calculated confidence
- * from the verify-face endpoint
+ * `verificationConfidence` is accepted for older clients but ignored: the
+ * confidence recorded on the session is the one the server calculated in
+ * /verify-face, read back from the audit log.
  */
 const checkInFaceSchema = z.object({
   studentId: z.string().uuid('Invalid student ID'),
   action: z.enum(['check_in', 'check_out']),
-  verificationConfidence: z.number().min(0).max(1),
+  verificationConfidence: z.number().min(0).max(1).optional(),
+  subject: z.string().max(100).optional(),
   notes: z.string().max(1000).optional(),
 });
 
+function respond(
+  body: Omit<FaceCheckInResponse, 'timestamp'> & { timestamp?: string },
+  status = 200
+) {
+  return NextResponse.json(
+    { timestamp: new Date().toISOString(), ...body } as FaceCheckInResponse,
+    { status }
+  );
+}
+
 /**
  * POST /api/teacher-sessions/check-in-face
- * Create or update a session after successful face verification
  *
- * This endpoint should only be called after a successful verify-face call
- * It records the verification method as 'face_recognition' and stores
- * the server-calculated confidence score
+ * Record a check-in or check-out after the student's face has been verified.
  *
- * Auth: Requires teacher role (or admin)
- * Rate Limit: 30 requests per minute
+ * The route does not take the client's word that verification happened. It
+ * requires a `success` entry in `face_verification_audit` for this teacher
+ * and student from the last few minutes — written only by /verify-face,
+ * which does the matching server-side.
+ *
+ * Auth: teacher (or admin). Rate limit: 30 requests per minute.
  */
 export const POST = withRedisRateLimit({
   keyPrefix: 'api:face:checkin',
   max: 30,
   windowMs: 60 * 1000,
 })(
-  requireTeacherOrAdmin(async (request, { user, supabase }) => {
+  requireTeacherOrAdmin(async (request: NextRequest, { user, authUser }) => {
+    let action: 'check_in' | 'check_out' = 'check_in';
     try {
-      // Parse and validate request body
-      const body = await request.json();
+      const body = await request.json().catch(() => null);
       const validation = checkInFaceSchema.safeParse(body);
-
       if (!validation.success) {
-        return NextResponse.json(
-          {
-            success: false,
-            action: 'check_in',
-            timestamp: new Date().toISOString(),
-            message: 'Validation failed',
-          } as FaceCheckInResponse,
-          { status: 400 }
+        return respond(
+          { success: false, action, message: 'Validation failed' },
+          400
         );
       }
 
-      const { studentId, action, verificationConfidence, notes } =
-        validation.data;
+      const { studentId, subject, notes } = validation.data;
+      action = validation.data.action;
 
-      // Get teacher record
-      const { data: teacher, error: teacherError } = await supabase
-        .from('teachers')
-        .select('id')
-        .eq('user_id', user.id)
-        .single();
+      const db = getSupabaseAdmin() as unknown as SupabaseClient;
 
-      if (teacherError || !teacher) {
-        return NextResponse.json(
-          {
-            success: false,
-            action,
-            timestamp: new Date().toISOString(),
-            message: 'Teacher profile not found',
-          } as FaceCheckInResponse,
-          { status: 404 }
+      const teachers = await getTeacherRecordsForUser(db, authUser);
+      if (teachers.length === 0) {
+        return respond(
+          { success: false, action, message: 'Teacher profile not found' },
+          404
         );
       }
 
-      const teacherId = String((teacher as { id: string }).id);
-      const adminClient = getSupabaseAdmin();
-
-      // Verify student exists and teacher is assigned
-      const { data: student, error: studentError } = await adminClient
-        .from('students')
-        .select('id, name, parent_id, assigned_teachers')
-        .eq('id', studentId)
-        .single();
-
-      if (studentError || !student) {
-        return NextResponse.json(
-          {
-            success: false,
-            action,
-            timestamp: new Date().toISOString(),
-            message: 'Student not found',
-          } as FaceCheckInResponse,
-          { status: 404 }
+      const student = await getStudentRecord(db, studentId);
+      if (!student) {
+        return respond(
+          { success: false, action, message: 'Student not found' },
+          404
         );
       }
 
-      // Check assignment via both methods for compatibility:
-      // 1. teacher_assignments table (teacher_id stores users.id)
-      // 2. students.assigned_teachers JSONB array (stores teachers.id)
-      const { data: assignment } = await adminClient
-        .from('teacher_assignments')
-        .select('id')
-        .eq('teacher_id', user.id) // teacher_assignments uses users.id
-        .eq('student_id', studentId)
-        .eq('is_active', true)
-        .single();
-
-      const assignedTeachers = (student as { assigned_teachers?: string[] })
-        .assigned_teachers;
-      const isAssigned =
-        assignment !== null ||
-        (Array.isArray(assignedTeachers) && assignedTeachers.includes(teacherId));
-
-      if (!isAssigned && user.role !== 'admin') {
-        return NextResponse.json(
+      const teacher = await getTeacherForStudent(
+        db,
+        teachers,
+        student,
+        user.id
+      );
+      if (!teacher) {
+        return respond(
           {
             success: false,
             action,
-            timestamp: new Date().toISOString(),
             message: 'You are not assigned to this student',
-          } as FaceCheckInResponse,
-          { status: 403 }
+          },
+          403
         );
       }
 
-      const timestamp = new Date().toISOString();
-      const parentId = (student as { parent_id: string }).parent_id;
+      // Proof that the server verified this student's face just now.
+      const since = new Date(Date.now() - VERIFICATION_WINDOW_MS).toISOString();
+      const { data: audits } = await db
+        .from('face_verification_audit')
+        .select('confidence_score, created_at')
+        .eq('teacher_id', teacher.id)
+        .eq('student_id', student.id)
+        .eq('verification_result', 'success')
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      const verification = (audits ?? [])[0] as
+        | { confidence_score: number | string | null }
+        | undefined;
+      if (!verification) {
+        return respond(
+          {
+            success: false,
+            action,
+            message:
+              'Face verification has expired or was not completed. Please scan the face again.',
+          },
+          403
+        );
+      }
+      const confidence = Number(verification.confidence_score ?? 0);
+
+      const open = await findOpenSession(
+        db,
+        teachers.map(t => t.id)
+      );
 
       if (action === 'check_in') {
-        // Check for existing active session
-        const { data: existingSession } = await adminClient
-          .from('teacher_sessions')
-          .select('id')
-          .eq('teacher_id', teacherId)
-          .eq('student_id', studentId)
-          .is('check_out_time', null)
-          .single();
-
-        if (existingSession) {
-          return NextResponse.json(
+        if (open) {
+          return respond(
             {
               success: false,
-              sessionId: String((existingSession as { id: string }).id),
+              sessionId: open.id,
               action,
-              timestamp,
-              message: 'Student already has an active session',
-            } as FaceCheckInResponse,
-            { status: 409 }
+              message:
+                'You already have an active session. Please check out first.',
+            },
+            409
           );
         }
 
-        // Create new session
-        const { data: session, error: sessionError } = await adminClient
-          .from('teacher_sessions')
-          .insert({
-            teacher_id: teacherId,
-            student_id: studentId,
-            parent_id: parentId,
-            check_in_time: timestamp,
-            verification_method: 'face_recognition',
-            verification_confidence: verificationConfidence,
-            notes: notes || null,
-            status: 'active',
-          })
-          .select('id')
-          .single();
+        const session = await openSession(db, {
+          teacherId: teacher.id,
+          studentId: student.id,
+          parentId: student.parent_id,
+          method: 'face_recognition',
+          teacherName: teacher.name,
+          studentName: student.name,
+          confidence,
+          biometricVerified: true,
+          subject,
+          notes,
+        });
 
-        if (sessionError || !session) {
-          console.error('Error creating session:', sessionError);
-          return NextResponse.json(
-            {
-              success: false,
-              action,
-              timestamp,
-              message: 'Failed to create session',
-            } as FaceCheckInResponse,
-            { status: 500 }
-          );
-        }
-
-        return NextResponse.json({
+        return respond({
           success: true,
-          sessionId: String((session as { id: string }).id),
+          sessionId: session.id,
           action,
-          timestamp,
           message: 'Check-in successful via face recognition',
-        } as FaceCheckInResponse);
-      } else {
-        // Check out - find active session
-        const { data: activeSession, error: sessionFetchError } =
-          await adminClient
-            .from('teacher_sessions')
-            .select('id')
-            .eq('teacher_id', teacherId)
-            .eq('student_id', studentId)
-            .is('check_out_time', null)
-            .single();
-
-        if (sessionFetchError || !activeSession) {
-          return NextResponse.json(
-            {
-              success: false,
-              action,
-              timestamp,
-              message: 'No active session found for this student',
-            } as FaceCheckInResponse,
-            { status: 404 }
-          );
-        }
-
-        const sessionId = String((activeSession as { id: string }).id);
-
-        // Update session with check-out time
-        const { error: updateError } = await adminClient
-          .from('teacher_sessions')
-          .update({
-            check_out_time: timestamp,
-            status: 'completed',
-            notes: notes
-              ? `${notes} (verified by face recognition)`
-              : 'Verified by face recognition',
-          })
-          .eq('id', sessionId);
-
-        if (updateError) {
-          console.error('Error updating session:', updateError);
-          return NextResponse.json(
-            {
-              success: false,
-              sessionId,
-              action,
-              timestamp,
-              message: 'Failed to complete check-out',
-            } as FaceCheckInResponse,
-            { status: 500 }
-          );
-        }
-
-        return NextResponse.json({
-          success: true,
-          sessionId,
-          action,
-          timestamp,
-          message: 'Check-out successful via face recognition',
-        } as FaceCheckInResponse);
+        });
       }
+
+      if (!open || open.student_id !== student.id) {
+        return respond(
+          {
+            success: false,
+            action,
+            message: 'No active session found for this student',
+          },
+          404
+        );
+      }
+
+      const closed = await closeSession(db, open, {
+        notes: notes
+          ? `${notes} (check-out verified by face recognition)`
+          : 'Check-out verified by face recognition',
+      });
+
+      return respond({
+        success: true,
+        sessionId: closed.id,
+        action,
+        message: 'Check-out successful via face recognition',
+      });
     } catch (error) {
+      if (error instanceof SessionConflictError) {
+        return respond({ success: false, action, message: error.message }, 409);
+      }
       console.error('Error in face check-in:', error);
-      return NextResponse.json(
-        {
-          success: false,
-          action: 'check_in',
-          timestamp: new Date().toISOString(),
-          message: 'Internal server error',
-        } as FaceCheckInResponse,
-        { status: 500 }
+      return respond(
+        { success: false, action, message: 'Internal server error' },
+        500
       );
     }
   })

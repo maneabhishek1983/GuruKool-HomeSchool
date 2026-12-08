@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
+import { resolveRequestAuth } from '@/lib/request-auth';
 
 export interface AuthenticatedUser {
   id: string;
@@ -14,34 +13,34 @@ export interface AuthenticatedUser {
  * Verifies user is authenticated and optionally checks role
  */
 export function withAuth(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>,
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>,
   options?: {
     allowedRoles?: ('parent' | 'teacher' | 'admin')[];
   }
 ) {
   return async (request: NextRequest) => {
     try {
-      // Create Supabase client
-      const supabase = createRouteHandlerClient({ cookies });
+      // Accept either an Authorization: Bearer token or the browser's
+      // session cookie. See lib/request-auth.ts for why both are needed.
+      const resolved = await resolveRequestAuth(request);
 
-      // Get authenticated user
-      const {
-        data: { session },
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError || !session) {
+      if (!resolved) {
         return NextResponse.json(
           { error: 'Unauthorized', message: 'Authentication required' },
           { status: 401 }
         );
       }
 
+      const { supabase, authUser } = resolved;
+
       // Get user profile from database
       const { data: userProfile, error: profileError } = await supabase
         .from('users')
         .select('id, email, name, role')
-        .eq('id', session.user.id)
+        .eq('id', authUser.id)
         .single();
 
       if (profileError || !userProfile) {
@@ -52,7 +51,10 @@ export function withAuth(
       }
 
       // Check role-based access
-      if (options?.allowedRoles && !options.allowedRoles.includes(userProfile.role)) {
+      if (
+        options?.allowedRoles &&
+        !options.allowedRoles.includes(userProfile.role)
+      ) {
         return NextResponse.json(
           {
             error: 'Forbidden',
@@ -78,7 +80,10 @@ export function withAuth(
  * Require authentication without role check
  */
 export function requireAuth(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler);
 }
@@ -87,7 +92,10 @@ export function requireAuth(
  * Require parent role
  */
 export function requireParent(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler, { allowedRoles: ['parent'] });
 }
@@ -96,7 +104,10 @@ export function requireParent(
  * Require teacher role
  */
 export function requireTeacher(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler, { allowedRoles: ['teacher'] });
 }
@@ -105,7 +116,10 @@ export function requireTeacher(
  * Require admin role
  */
 export function requireAdmin(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler, { allowedRoles: ['admin'] });
 }
@@ -114,7 +128,10 @@ export function requireAdmin(
  * Require parent or admin role
  */
 export function requireParentOrAdmin(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler, { allowedRoles: ['parent', 'admin'] });
 }
@@ -123,7 +140,10 @@ export function requireParentOrAdmin(
  * Require teacher or admin role
  */
 export function requireTeacherOrAdmin(
-  handler: (request: NextRequest, user: AuthenticatedUser) => Promise<NextResponse>
+  handler: (
+    request: NextRequest,
+    user: AuthenticatedUser
+  ) => Promise<NextResponse>
 ) {
   return withAuth(handler, { allowedRoles: ['teacher', 'admin'] });
 }

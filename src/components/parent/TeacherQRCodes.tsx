@@ -153,6 +153,9 @@ export default function TeacherQRCodes({
       setIsLoading(true);
       setError(null);
 
+      if (parentId) {
+        await TeacherQRService.ensureQRCodesForTeacher(teacherId, parentId);
+      }
       const codes = await TeacherQRService.getTeacherQRCodes(teacherId);
       setQrCodes(codes as QRCodeWithDetails[]);
     } catch (err) {

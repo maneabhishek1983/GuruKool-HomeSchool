@@ -123,8 +123,11 @@ export const POST = withRateLimit({
         success: true,
         data: {
           userId: result.userId,
+          existingAccount: result.existingAccount === true,
         },
-        message: 'Invitation accepted successfully. You can now log in.',
+        message: result.existingAccount
+          ? 'This family has been added to your existing account. Sign in with the password you already use.'
+          : 'Invitation accepted successfully. You can now log in.',
       },
       { status: 200 }
     );

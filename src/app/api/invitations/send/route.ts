@@ -138,7 +138,7 @@ export const POST = withRateLimit({
     // In production, integrate with email service (SendGrid, AWS SES, etc.)
 
     // Log creation event without sensitive data (no token/URL in logs)
-    console.log(`Teacher invitation created for ${teacher.email} by parent ${parent.name}`);
+    // Deliberately not logging the teacher's email address.
 
     return NextResponse.json(
       {
