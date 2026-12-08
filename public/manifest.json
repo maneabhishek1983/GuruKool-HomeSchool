@@ -1,11 +1,11 @@
 {
   "name": "GuruKool HomeSchool",
   "short_name": "GuruKool",
-  "description": "AI-Enhanced Homeschooling Management Platform",
+  "description": "Tutor visits at home, checked in by face or QR code, with the hours on record.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#E50914",
+  "background_color": "#FAF9F6",
+  "theme_color": "#1E4D3B",
   "orientation": "portrait",
   "icons": [
     {
@@ -21,14 +21,9 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["education", "productivity"],
-  "screenshots": [
-    {
-      "src": "/screenshot-mobile.png",
-      "sizes": "750x1334",
-      "type": "image/png",
-      "form_factor": "narrow"
-    }
+  "categories": [
+    "education",
+    "productivity"
   ],
   "shortcuts": [
     {
