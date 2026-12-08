@@ -468,8 +468,22 @@ export function FaceScanner({
 
             missedFramesRef.current = 0;
 
-            // Update status — liveness instructions take priority over quality hints.
-            if (livenessRequired && !livenessRef.current) {
+            // Distance hint: how much of the picture's width the face takes.
+            const frameWidth = videoRef.current?.videoWidth || 0;
+            const faceShare = frameWidth
+              ? detection.boundingBox.width / frameWidth
+              : 0.4;
+            const distanceHint =
+              faceShare > 0.6
+                ? 'Too close – move the phone back a little'
+                : faceShare < 0.2
+                  ? 'Too far – move the phone a little closer'
+                  : null;
+
+            // Update status — distance first, then liveness, then quality.
+            if (distanceHint) {
+              setStatusMessage(distanceHint);
+            } else if (livenessRequired && !livenessRef.current) {
               setStatusMessage('Blink, or turn your head a little and back');
             } else {
               setStatusMessage(quality.message);
