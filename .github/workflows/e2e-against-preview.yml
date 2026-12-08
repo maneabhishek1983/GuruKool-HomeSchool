@@ -10,7 +10,10 @@ name: E2E Against Vercel Preview
 #      event with state=success and target_url=<preview-url> on every push.
 #   2. Add repo secrets: VERCEL_PREVIEW_TEST_USER, VERCEL_PREVIEW_TEST_PASSWORD
 #      (a pre-existing user in the preview's Supabase project).
-#   3. Optional: VERCEL_BYPASS_TOKEN if the preview has password protection.
+#   3. VERCEL_BYPASS_TOKEN if the preview is behind Vercel Deployment
+#      Protection (Vercel → Project Settings → Deployment Protection →
+#      Protection Bypass for Automation). Without it the tests cannot reach a
+#      protected preview: the job then reports "not run" instead of testing.
 
 on:
   deployment_status:
@@ -24,6 +27,16 @@ jobs:
       github.event.deployment.environment != 'production'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The PR comment at the end needs write access; everything else is read.
+    permissions:
+      contents: read
+      deployments: read
+      issues: write
+      pull-requests: write
+    env:
+      # Step-level env is not visible to that step's own `if`, so the
+      # "is a test user configured" flag lives at job level.
+      HAS_PREVIEW_TEST_USER: ${{ secrets.VERCEL_PREVIEW_TEST_USER != '' }}
 
     steps:
       - name: Checkout code
@@ -54,14 +67,25 @@ jobs:
           echo "url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
           echo "Preview URL: $PREVIEW_URL"
 
+      # Previews on this project sit behind Vercel Deployment Protection, and
+      # the firewall can also challenge non-browser clients. Both answer with
+      # a non-2xx forever, so a plain wait-on just times out. Probe instead,
+      # send the automation bypass token when there is one, and say plainly
+      # when the preview cannot be tested from CI.
       - name: Wait for preview to be reachable
-        run: npx wait-on --timeout 120000 "${{ steps.preview.outputs.url }}"
+        id: reach
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_TOKEN }}
+        run: bash scripts/ci/wait-for-preview.sh
 
       # Contract tests against the real Vercel preview. No DB seeding,
       # no destructive operations — just probes the auth boundary.
       - name: API contract suite
+        if: steps.reach.outputs.reachable == 'true'
         env:
           BASE_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_TOKEN }}
           # Override Playwright's local webServer — we don't need one.
           PLAYWRIGHT_WEB_SERVER_COMMAND: 'true'
         run: |
@@ -73,7 +97,7 @@ jobs:
       # preview's Supabase project (not seeded by CI — too destructive to do
       # against a shared preview database).
       - name: UI smoke against preview
-        if: env.VERCEL_PREVIEW_TEST_USER != ''
+        if: steps.reach.outputs.reachable == 'true' && env.HAS_PREVIEW_TEST_USER == 'true'
         env:
           BASE_URL: ${{ steps.preview.outputs.url }}
           E2E_PREVIEW_USER: ${{ secrets.VERCEL_PREVIEW_TEST_USER }}
@@ -97,23 +121,41 @@ jobs:
       - name: Annotate PR
         if: github.event_name == 'deployment_status' && always()
         uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          JOB_STATUS: ${{ job.status }}
+          REACHABLE: ${{ steps.reach.outputs.reachable }}
+          BLOCKED_BY: ${{ steps.reach.outputs.blocked_by }}
         with:
           script: |
             const sha = context.payload.deployment.sha;
-            const url = '${{ steps.preview.outputs.url }}';
-            const conclusion = '${{ job.status }}';
-            const emoji = conclusion === 'success' ? '✅' : '❌';
-            // Find PR by SHA
-            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              commit_sha: sha,
-            });
-            for (const pr of prs) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: pr.number,
-                body: `${emoji} E2E against preview \`${url}\` — **${conclusion}**\n\nSee artifacts for the Playwright HTML report.`,
-              });
+            const url = process.env.PREVIEW_URL;
+            const notRun =
+              process.env.JOB_STATUS === 'success' &&
+              process.env.REACHABLE !== 'true';
+            const conclusion = notRun ? 'not run' : process.env.JOB_STATUS;
+            const emoji =
+              conclusion === 'success' ? '✅' : notRun ? '⚠️' : '❌';
+            const detail = notRun
+              ? `The preview could not be reached from CI (${process.env.BLOCKED_BY || 'blocked'}), so no tests ran. The job summary says how to enable them.`
+              : 'See artifacts for the Playwright HTML report.';
+            try {
+              // Find PR by SHA
+              const { data: prs } =
+                await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  commit_sha: sha,
+                });
+              for (const pr of prs) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  body: `${emoji} E2E against preview \`${url}\` — **${conclusion}**\n\n${detail}`,
+                });
+              }
+            } catch (error) {
+              // A missing comment must not turn a finished test run red.
+              core.warning(`Could not comment on the pull request: ${error.message}`);
             }
