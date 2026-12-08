@@ -10,6 +10,9 @@ import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { withAuth, requireParentOrAdmin } from '@/lib/auth-middleware';
 import { StudentProfile, Country } from '@/types';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * GET /api/students
  * Fetch all students for authenticated parent

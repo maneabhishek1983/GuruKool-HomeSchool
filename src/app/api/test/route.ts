@@ -3,6 +3,9 @@ import { withCSRFProtection, withRateLimit } from '@/lib/api-security';
 import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { z } from 'zod';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 export const POST = (
   await withRedisRateLimit({
     windowMs: 60 * 1000,

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withRateLimit } from '@/lib/api-security';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 export const GET = withRateLimit({ keyPrefix: 'api:health', max: 200 })(
   async function GET(request: NextRequest) {
     try {

@@ -3,6 +3,9 @@ import { InvitationService } from '@/services/invitation.service';
 import { withRateLimit } from '@/lib/api-security';
 import { z } from 'zod';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 // Validation schema
 const acceptInvitationSchema = z.object({
   token: z.string().min(1, 'Token is required'),

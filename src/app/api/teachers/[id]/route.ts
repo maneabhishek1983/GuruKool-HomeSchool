@@ -5,6 +5,9 @@ import { withRateLimit } from '@/lib/api-security';
 import { createClient } from '@supabase/supabase-js';
 import { TeacherProfile } from '@/types';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * GET /api/teachers/[id]
  * Fetch a single teacher by ID

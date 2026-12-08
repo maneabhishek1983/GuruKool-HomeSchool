@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * Demo Credentials Endpoint - DISABLED IN PRODUCTION
  *
@@ -67,9 +70,10 @@ export async function POST(request: NextRequest) {
     const { email } = parsed.data;
 
     // Type-safe credential lookup
-    const credentials = email in demoCredentials 
-      ? demoCredentials[email as keyof typeof demoCredentials]
-      : undefined;
+    const credentials =
+      email in demoCredentials
+        ? demoCredentials[email as keyof typeof demoCredentials]
+        : undefined;
 
     if (!credentials) {
       return NextResponse.json({ error: 'Email not found' }, { status: 404 });

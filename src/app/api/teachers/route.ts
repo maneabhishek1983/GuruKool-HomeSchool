@@ -5,6 +5,9 @@ import { InvitationService } from '@/services/invitation.service';
 import { withRateLimit } from '@/lib/api-security';
 import { createClient } from '@supabase/supabase-js';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * GET /api/teachers
  * Fetch all teachers for authenticated parent

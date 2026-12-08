@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { createBrowserClient } from '@supabase/ssr';
+import { noStoreFetch } from './no-store-fetch';
 
 // Supabase configuration
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,7 +35,10 @@ export function getSupabaseAdmin() {
     if (!serviceKey) {
       throw new Error('SUPABASE_SERVICE_ROLE_KEY not set');
     }
-    supabaseAdminInstance = createClient(supabaseUrl!, serviceKey);
+    supabaseAdminInstance = createClient(supabaseUrl!, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: { fetch: noStoreFetch },
+    });
   }
   return supabaseAdminInstance;
 }

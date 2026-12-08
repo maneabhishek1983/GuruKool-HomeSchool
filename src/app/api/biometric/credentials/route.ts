@@ -4,9 +4,12 @@ import { withRateLimit } from '@/lib/api-security';
 import { requireTeacher } from '@/lib/api-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * GET /api/biometric/credentials
- * 
+ *
  * List all biometric credentials for the authenticated teacher
  */
 export const GET = withRateLimit({
@@ -20,10 +23,7 @@ export const GET = withRateLimit({
 
       // Verify teacher ID matches authenticated user
       if (teacherId && teacherId !== user.id) {
-        return NextResponse.json(
-          { error: 'Unauthorized' },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
 
       const supabase = getSupabaseAdmin();
@@ -31,7 +31,9 @@ export const GET = withRateLimit({
       // Fetch all credentials for the teacher
       const { data: credentials, error } = await supabase
         .from('teacher_biometric_credentials')
-        .select('id, credential_id, device_name, device_type, created_at, last_used_at, is_active')
+        .select(
+          'id, credential_id, device_name, device_type, created_at, last_used_at, is_active'
+        )
         .eq('teacher_id', user.id)
         .order('created_at', { ascending: false });
 

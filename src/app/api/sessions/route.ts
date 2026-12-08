@@ -3,6 +3,9 @@ import { createSessionSchema, paginationSchema } from '@/lib/validation';
 import { withRateLimit } from '@/lib/api-security';
 import { createClient } from '@supabase/supabase-js';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * GET /api/sessions
  * Fetch sessions for authenticated parent with filtering
