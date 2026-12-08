@@ -190,7 +190,9 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
       // One frame is easily thrown by a blink, a blur or a turn.
       const positions = frame.landmarks?.positions;
       const ear = positions ? dualEyeEAR(positions) : null;
-      if (ear === null || ear < DEFAULT_LIVENESS_CONFIG.openThreshold) {
+      // Not mid-blink. (The fixed "open" level was above some people's
+      // open eyes, so their frames were skipped.)
+      if (ear === null || ear < DEFAULT_LIVENESS_CONFIG.closedThreshold) {
         return;
       }
       if (frame.qualityScore < 0.7) {

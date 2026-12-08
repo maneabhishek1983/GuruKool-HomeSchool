@@ -26,6 +26,8 @@ import {
  * Emergency disable via NEXT_PUBLIC_FACE_LIVENESS_REQUIRED=false.
  */
 type CameraFacing = 'user' | 'environment';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const FACING_STORAGE_KEY = 'gk-face-camera';
 
 function readSavedFacing(fallback: CameraFacing): CameraFacing {
@@ -163,6 +165,10 @@ export function FaceScanner({
     shareSum: 0,
     belowQuality: 0,
     waitingForLiveness: 0,
+    earMin: Infinity,
+    earMax: -Infinity,
+    yawMin: Infinity,
+    yawMax: -Infinity,
   });
 
   // Memoize error handler to prevent infinite re-render loop.
@@ -448,6 +454,14 @@ export function FaceScanner({
             waitingForLiveness: stats.waitingForLiveness,
             minQuality: minQualityRef.current,
             facing,
+            // Eye openness and head turn seen, to tune the blink and turn
+            // checks (numbers only, no picture).
+            ear: Number.isFinite(stats.earMin)
+              ? [round2(stats.earMin), round2(stats.earMax)]
+              : null,
+            yaw: Number.isFinite(stats.yawMin)
+              ? [round2(stats.yawMin), round2(stats.yawMax)]
+              : null,
           });
           statsRef.current = {
             since: Date.now(),
@@ -458,6 +472,10 @@ export function FaceScanner({
             shareSum: 0,
             belowQuality: 0,
             waitingForLiveness: 0,
+            earMin: Infinity,
+            earMax: -Infinity,
+            yawMin: Infinity,
+            yawMax: -Infinity,
           };
         }
         setCurrentDetection(detection);
@@ -506,20 +524,36 @@ export function FaceScanner({
                 detection.landmarks as { positions?: Point2D[] }
               ).positions;
               const ear = positions ? dualEyeEAR(positions) : null;
+              if (ear !== null) {
+                const st = statsRef.current;
+                st.earMin = Math.min(st.earMin, ear);
+                st.earMax = Math.max(st.earMax, ear);
+              }
               if (blinkDetectorRef.current.push(ear)) {
                 setLivenessSatisfied(true);
               }
               // Or: head turned at least a little to one side and back to
               // the middle within about two seconds.
               const yaw = positions ? estimateYaw(positions) : null;
+              if (yaw !== null) {
+                const st = statsRef.current;
+                st.yawMin = Math.min(st.yawMin, yaw);
+                st.yawMax = Math.max(st.yawMax, yaw);
+              }
               if (yaw !== null && !livenessRef.current) {
                 const recent = [
                   ...yawHistoryRef.current.filter(h => now - h.at < 2000),
                   { yaw, at: now },
                 ];
                 yawHistoryRef.current = recent;
-                const furthest = Math.max(...recent.map(h => Math.abs(h.yaw)));
-                if (furthest >= 0.1 && Math.abs(yaw) <= 0.05) {
+                // Measured from where the head started, not from straight
+                // ahead: a phone held a little to one side makes "facing
+                // the camera" read as slightly turned.
+                const start = recent[0]?.yaw ?? yaw;
+                const furthest = Math.max(
+                  ...recent.map(h => Math.abs(h.yaw - start))
+                );
+                if (furthest >= 0.08 && Math.abs(yaw - start) <= 0.04) {
                   setLivenessSatisfied(true);
                   yawHistoryRef.current = [];
                 }
