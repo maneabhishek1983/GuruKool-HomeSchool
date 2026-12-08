@@ -215,7 +215,7 @@ export async function getAssignedStudents(
     const { data } = await admin
       .from('students')
       .select(STUDENT_COLUMNS)
-      .contains('assigned_teachers', [teacherId]);
+      .contains('assigned_teachers', JSON.stringify([teacherId]));
     for (const row of data ?? []) {
       const student = toStudentRecord(row as Record<string, unknown>);
       students.set(student.id, student);

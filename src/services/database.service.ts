@@ -683,7 +683,7 @@ export class DatabaseService {
       const { data, error } = await supabase
         .from('students')
         .select('id, assigned_teachers')
-        .contains('assigned_teachers', [teacherId]);
+        .contains('assigned_teachers', JSON.stringify([teacherId]));
 
       if (error) {
         throw error;
