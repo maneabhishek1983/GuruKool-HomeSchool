@@ -6,6 +6,7 @@ import { RoleBasedThemeProvider } from '@/components/RoleBasedTheme';
 import { Header } from '@/components/Header';
 import { DemoNavigation } from '@/components/navigation/DemoNavigation';
 import { AccessibilityProvider } from '@/components/accessibility/AccessibilityProvider';
+import UpdateBanner from '@/components/UpdateBanner';
 import './globals.css';
 
 export default function RootLayout({
@@ -47,6 +48,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased">
+        <UpdateBanner />
         <ThemeProvider defaultTheme="netflix">
           <AuthProvider>
             <RoleBasedThemeProvider>
