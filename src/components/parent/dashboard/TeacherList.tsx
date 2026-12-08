@@ -137,12 +137,12 @@ export default function TeacherList({
                     {teacher.subjects.join(', ')}
                   </p>
                 </div>
-                {teacher.hourlyRate && (
+                {teacher.hourlyRate ? (
                   <div className="text-sm">
                     <p className="text-slate-600 font-medium">Rate:</p>
                     <p className="text-slate-900">${teacher.hourlyRate}/hour</p>
                   </div>
-                )}
+                ) : null}
               </div>
               <TeacherInvite
                 teacherId={teacher.id}

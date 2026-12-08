@@ -13,6 +13,9 @@ import {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Longest session a parent can record when closing one by hand. */
+const MAX_SESSION_MS = 24 * 60 * 60 * 1000;
+
 const endSessionSchema = z.object({
   endedAt: z.string().datetime({ offset: true }),
 });
@@ -25,7 +28,8 @@ const endSessionSchema = z.object({
  * (or an admin) may do this, and the session is marked so the timesheet
  * shows it was closed by the parent rather than by a scan.
  *
- * Body: { endedAt: ISO timestamp } — after the check-in, not in the future.
+ * Body: { endedAt: ISO timestamp } — after the check-in, not in the future,
+ * and no more than 24 hours after it.
  */
 export const PATCH = withRateLimit({
   keyPrefix: 'api:teacher-sessions:end',
@@ -99,6 +103,17 @@ export const PATCH = withRateLimit({
           {
             error: 'Validation failed',
             message: 'The end time must be after the check-in time.',
+          },
+          { status: 400 }
+        );
+      }
+
+      if (endedAt.getTime() - startedAt.getTime() > MAX_SESSION_MS) {
+        return NextResponse.json(
+          {
+            error: 'Validation failed',
+            message:
+              'A session cannot be longer than 24 hours. Enter the time the teacher actually left.',
           },
           { status: 400 }
         );

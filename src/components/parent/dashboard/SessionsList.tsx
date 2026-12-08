@@ -19,6 +19,35 @@ function toLocalInputValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+const MAX_SESSION_HOURS = 24;
+
+/**
+ * Suggested end time for a forgotten session: now if the session started
+ * recently, otherwise one hour after check-in, so a session left open for
+ * days is not billed for days by default.
+ */
+function defaultEndTime(checkInTime: string): Date {
+  const start = new Date(checkInTime).getTime();
+  const now = Date.now();
+  return now - start <= 12 * 60 * 60 * 1000
+    ? new Date(now)
+    : new Date(start + 60 * 60 * 1000);
+}
+
+function describeLength(checkInTime: string, endValue: string): string {
+  const minutes = Math.round(
+    (new Date(endValue).getTime() - new Date(checkInTime).getTime()) / 60000
+  );
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    return 'The end time must be after the check-in.';
+  }
+  if (minutes > MAX_SESSION_HOURS * 60) {
+    return `That is longer than ${MAX_SESSION_HOURS} hours. Enter the time the teacher actually left.`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return `This records ${hours > 0 ? `${hours}h ` : ''}${minutes % 60}m.`;
+}
+
 /**
  * Lets a parent close a session the teacher forgot to check out of, by
  * entering the time the teacher actually left.
@@ -33,7 +62,9 @@ function EndSessionControl({
   onEnded: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [value, setValue] = useState(() => toLocalInputValue(new Date()));
+  const [value, setValue] = useState(() =>
+    toLocalInputValue(defaultEndTime(checkInTime))
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +104,8 @@ function EndSessionControl({
       <button
         type="button"
         onClick={() => {
-          setValue(toLocalInputValue(new Date()));
+          setValue(toLocalInputValue(defaultEndTime(checkInTime)));
+          setError(null);
           setIsOpen(true);
         }}
         className="px-2 py-0.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-full hover:bg-sky-50"
@@ -98,6 +130,9 @@ function EndSessionControl({
           className="rounded border border-slate-300 px-2 py-1 text-sm"
         />
       </label>
+      <p className="w-full text-xs text-slate-600">
+        {describeLength(checkInTime, value)}
+      </p>
       <button
         type="button"
         onClick={save}
