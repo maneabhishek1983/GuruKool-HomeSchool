@@ -147,6 +147,20 @@ export function FaceScanner({
   /** Frames in a row with no face; a moment's miss (turning the head) is fine. */
   const missedFramesRef = useRef(0);
   const detectionErrorReportedRef = useRef(false);
+  /**
+   * Running counts for the periodic report: how often a face was found,
+   * how good it was, how big, and whether it was ever passed on.
+   */
+  const statsRef = useRef({
+    since: Date.now(),
+    frames: 0,
+    faces: 0,
+    passed: 0,
+    qualitySum: 0,
+    shareSum: 0,
+    belowQuality: 0,
+    waitingForLiveness: 0,
+  });
 
   // Memoize error handler to prevent infinite re-render loop.
   // Without this, a new function reference is created every render,
@@ -400,6 +414,36 @@ export function FaceScanner({
 
       try {
         const detection = await detectFace(videoRef.current);
+        const stats = statsRef.current;
+        stats.frames += 1;
+        if (Date.now() - stats.since > 6000) {
+          // Every 6 seconds of scanning, report what the scanner has seen.
+          reportScannerState('stats', {
+            frames: stats.frames,
+            faces: stats.faces,
+            passed: stats.passed,
+            avgQuality: stats.faces
+              ? Math.round((stats.qualitySum / stats.faces) * 100) / 100
+              : null,
+            avgFaceShare: stats.faces
+              ? Math.round((stats.shareSum / stats.faces) * 100) / 100
+              : null,
+            belowQuality: stats.belowQuality,
+            waitingForLiveness: stats.waitingForLiveness,
+            minQuality: minQualityRef.current,
+            facing,
+          });
+          statsRef.current = {
+            since: Date.now(),
+            frames: 0,
+            faces: 0,
+            passed: 0,
+            qualitySum: 0,
+            shareSum: 0,
+            belowQuality: 0,
+            waitingForLiveness: 0,
+          };
+        }
         setCurrentDetection(detection);
 
         // Draw detection box
@@ -466,13 +510,23 @@ export function FaceScanner({
               }
             }
 
+            const statsFrameWidth = videoRef.current?.videoWidth || 0;
+            const faceShare = statsFrameWidth
+              ? detection.boundingBox.width / statsFrameWidth
+              : 0.4;
             missedFramesRef.current = 0;
+            const stats = statsRef.current;
+            stats.faces += 1;
+            stats.qualitySum += qualityScore;
+            stats.shareSum += faceShare;
+            if (qualityScore < minQualityRef.current) {
+              stats.belowQuality += 1;
+            }
+            if (livenessRequired && !livenessRef.current) {
+              stats.waitingForLiveness += 1;
+            }
 
             // Distance hint: how much of the picture's width the face takes.
-            const frameWidth = videoRef.current?.videoWidth || 0;
-            const faceShare = frameWidth
-              ? detection.boundingBox.width / frameWidth
-              : 0.4;
             const distanceHint =
               faceShare > 0.6
                 ? 'Too close – move the phone back a little'
@@ -494,6 +548,7 @@ export function FaceScanner({
               qualityScore >= minQualityRef.current &&
               (livenessRef.current || !livenessRequired)
             ) {
+              statsRef.current.passed += 1;
               onFaceDetectedRef.current(detection);
             }
           } else {
