@@ -1,5 +1,6 @@
 'use client';
 
+import HomeLocationSetting from '@/components/parent/HomeLocationSetting';
 import { motion } from 'framer-motion';
 import { StudentProfile, TeacherProfile } from '@/types';
 import StudentProfileCard from '@/components/parent/StudentProfileCard';
@@ -125,6 +126,10 @@ export default function StudentList({
                 onDelete={() => onDeleteStudent(student.id)}
                 onViewDataSheets={() => onViewDataSheets(student)}
                 onAssignTeacher={() => onAssignTeacher(student)}
+              />
+              <HomeLocationSetting
+                studentId={student.id}
+                studentName={student.name}
               />
             </motion.div>
           ))}

@@ -31,7 +31,6 @@ const PROTECTED_ROUTES: RouteCase[] = [
   { path: '/api/biometric/credentials', methods: ['GET'] },
   { path: '/api/biometric/register', methods: ['GET', 'POST'] },
   { path: '/api/biometric/revoke', methods: ['GET', 'POST'] },
-  { path: '/api/biometric/verify', methods: ['GET', 'POST'] },
   { path: '/api/credentials', methods: ['GET', 'POST'] },
   { path: '/api/data-sheets/entries', methods: ['GET', 'POST'] },
   { path: '/api/data-sheets/student', methods: ['GET'] },
@@ -66,6 +65,11 @@ const PROTECTED_ROUTES: RouteCase[] = [
     path: '/api/teachers/00000000-0000-0000-0000-000000000000/rates',
     methods: ['GET', 'POST', 'PUT'],
   },
+  { path: '/api/timesheet', methods: ['GET'] },
+  {
+    path: '/api/teacher-sessions/00000000-0000-0000-0000-000000000000',
+    methods: ['PATCH'],
+  },
   { path: '/api/teacher-sessions/active', methods: ['GET'] },
   {
     path: '/api/teacher-sessions/check-in-biometric',
@@ -73,13 +77,8 @@ const PROTECTED_ROUTES: RouteCase[] = [
   },
   { path: '/api/teacher-sessions/check-in-face', methods: ['POST'] },
   { path: '/api/teacher-sessions/face-challenge', methods: ['POST'] },
-  {
-    path: '/api/teacher-sessions/check-out-biometric',
-    methods: ['GET', 'POST'],
-  },
   { path: '/api/teacher-sessions/parent', methods: ['GET'] },
   { path: '/api/teacher-sessions/scan', methods: ['GET', 'POST'] },
-  { path: '/api/teacher-sessions/unified-checkin', methods: ['GET', 'POST'] },
   { path: '/api/teacher-sessions/verify-face', methods: ['POST'] },
 ];
 

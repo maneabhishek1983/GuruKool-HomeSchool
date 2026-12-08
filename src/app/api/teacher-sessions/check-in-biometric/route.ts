@@ -1,245 +1,269 @@
-import '@/lib/server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { withRateLimit } from '@/lib/api-security';
-import { requireTeacher } from '@/lib/api-middleware';
+import { requireTeacher } from '@/lib/auth-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-
-// Type for teacher session
-interface TeacherSession {
-  id: string;
-  teacher_id: string;
-  student_id: string;
-  checked_in_at: string;
-  checked_out_at: string | null;
-  [key: string]: unknown;
-}
+import { checkGeofence, MAX_USABLE_ACCURACY_METERS } from '@/lib/geofence';
+import {
+  getStudentRecord,
+  getTeacherForStudent,
+  getTeacherRecordsForUser,
+} from '@/lib/teacher-context';
+import {
+  BiometricError,
+  getRelyingParty,
+  verifyAssertion,
+} from '@/lib/webauthn-server';
+import {
+  closeSession,
+  findOpenSession,
+  openSession,
+  SessionConflictError,
+} from '@/services/teacher-session-recorder';
 
 const schema = z.object({
-  studentId: z.string().uuid(),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  accuracy: z.number().positive(),
-  credentialId: z.string().min(1),
-  signature: z.string().min(1),
-  authenticatorData: z.string().min(1),
-  clientDataJSON: z.string().min(1),
-  challengeToken: z.string().min(1),
-  userHandle: z.string().optional(),
+  action: z.enum(['check_in', 'check_out']),
+  /** Required to check in; on check-out the open session decides. */
+  studentId: z.string().uuid().optional(),
+  response: z
+    .object({
+      id: z.string().min(1).max(1024),
+      rawId: z.string().min(1).max(1024),
+      type: z.literal('public-key'),
+      response: z.object({}).passthrough(),
+    })
+    .passthrough(),
+  challengeToken: z.string().min(1).max(4096),
+  location: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy: z.number().min(0).max(100000).optional(),
+  }),
+  subject: z.string().max(100).optional(),
+  notes: z.string().max(1000).optional(),
 });
+
+function fail(message: string, status: number, code?: string) {
+  return NextResponse.json(
+    { success: false, error: message, message, ...(code ? { code } : {}) },
+    { status }
+  );
+}
 
 /**
  * POST /api/teacher-sessions/check-in-biometric
  *
- * Check in with biometric authentication and location verification
+ * Check in or out without the parent's QR code. Two things stand in for it:
+ *
+ *   1. the teacher's device biometric (fingerprint / Face ID), verified as a
+ *      WebAuthn assertion — proves it is the teacher holding the phone; and
+ *   2. the phone's location against the home location the parent set for the
+ *      student — proves the teacher is at the house.
+ *
+ * Because location is what proves presence, this method is refused for a
+ * student with no home location; the teacher uses the QR code instead.
+ *
+ * Body: { action, studentId?, response, challengeToken, location, subject?, notes? }
  */
 export const POST = withRateLimit({
-  keyPrefix: 'api:teacher-sessions:check-in-biometric',
-  max: 30, // 30 check-ins per minute
+  keyPrefix: 'api:teacher-sessions:biometric',
+  max: 20,
 })(
-  requireTeacher(async (request: NextRequest, user) => {
+  requireTeacher(async (request: NextRequest, { user, authUser }) => {
     try {
-      const body = await request.json();
+      const body = await request.json().catch(() => null);
       const validation = schema.safeParse(body);
-
       if (!validation.success) {
         return NextResponse.json(
           {
+            success: false,
             error: 'Validation failed',
             details: validation.error.flatten().fieldErrors,
           },
           { status: 400 }
         );
       }
+      const { action, location, subject, notes } = validation.data;
 
-      const {
-        studentId,
-        latitude,
-        longitude,
-        accuracy,
-        credentialId,
-        signature,
-        authenticatorData,
-        clientDataJSON,
-        challengeToken,
-        userHandle,
-      } = validation.data;
+      const db = getSupabaseAdmin() as unknown as SupabaseClient;
 
-      const supabase = getSupabaseAdmin();
+      const teachers = await getTeacherRecordsForUser(db, authUser);
+      if (teachers.length === 0) {
+        return fail('Teacher profile not found', 404);
+      }
 
-      // Step 1: Verify biometric authentication
-      const verifyResponse = await fetch(
-        `${request.nextUrl.origin}/api/biometric/verify`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            // Forward caller auth so the internal /verify route's requireTeacher
-            // middleware sees the same user. Without this, the call 401s.
-            Authorization: request.headers.get('authorization') || '',
-          },
-          body: JSON.stringify({
-            teacherId: user.id,
-            credentialId,
-            signature,
-            authenticatorData,
-            clientDataJSON,
-            challengeToken,
-            ...(userHandle ? { userHandle } : {}),
-          }),
-        }
+      const open = await findOpenSession(
+        db,
+        teachers.map(t => t.id)
       );
 
-      if (!verifyResponse.ok) {
-        return NextResponse.json(
-          { error: 'Biometric authentication failed' },
-          { status: 401 }
+      if (action === 'check_in' && open) {
+        return fail(
+          'You already have an active session. Please check out first.',
+          409
+        );
+      }
+      if (action === 'check_out' && !open) {
+        return fail('No active session found. Please check in first.', 409);
+      }
+
+      const studentId =
+        action === 'check_out' ? open?.student_id : validation.data.studentId;
+      if (!studentId) {
+        return fail('Choose a student to check in with.', 400);
+      }
+
+      const student = await getStudentRecord(db, studentId);
+      if (!student) {
+        return fail('Student not found', 404);
+      }
+
+      const teacher =
+        action === 'check_out'
+          ? teachers.find(t => t.id === open?.teacher_id)
+          : await getTeacherForStudent(db, teachers, student, user.id);
+      if (!teacher) {
+        return fail('You are not assigned to this student', 403);
+      }
+
+      if (student.home_latitude === null || student.home_longitude === null) {
+        return fail(
+          'This student has no home location set, so biometric check-in is not available. Scan the parent’s QR code instead.',
+          409,
+          'HOME_LOCATION_NOT_SET'
         );
       }
 
-      const biometricResult = await verifyResponse.json();
-      if (!biometricResult.verified) {
-        return NextResponse.json(
-          { error: 'Biometric authentication failed' },
-          { status: 401 }
-        );
-      }
-
-      // Step 2: Verify location
-      const locationResponse = await fetch(
-        `${request.nextUrl.origin}/api/location/verify`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            studentId,
-            latitude,
-            longitude,
-            accuracy,
-          }),
-        }
-      );
-
-      if (!locationResponse.ok) {
-        return NextResponse.json(
-          { error: 'Location verification failed' },
-          { status: 400 }
-        );
-      }
-
-      const locationResult = await locationResponse.json();
-      if (!locationResult.withinGeofence) {
-        return NextResponse.json(
-          {
-            error: 'Location verification failed',
-            message: locationResult.message,
-            distance: locationResult.distance,
-            allowedRadius: locationResult.allowedRadius,
-          },
-          { status: 403 }
-        );
-      }
-
-      // Step 3: Check for active sessions
-      const { data: activeSessions } = await supabase
-        .from('teacher_sessions')
-        .select('id')
-        .eq('teacher_id', user.id)
-        .eq('student_id', studentId)
-        .is('checked_out_at', null);
-
-      if (activeSessions && activeSessions.length > 0) {
-        return NextResponse.json(
-          { error: 'You already have an active session with this student' },
-          { status: 409 }
-        );
-      }
-
-      // Step 4: Create session
-      const { data: session, error: sessionError } = (await supabase
-        .from('teacher_sessions')
-        .insert({
-          teacher_id: user.id,
-          student_id: studentId,
-          checked_in_at: new Date().toISOString(),
-          check_in_latitude: latitude,
-          check_in_longitude: longitude,
-          check_in_accuracy_meters: accuracy,
-          check_in_distance_meters: locationResult.distance,
-          location_verified: true,
-          biometric_verified: true,
-          verification_method: 'biometric_location',
-        })
-        .select()
-        .single()) as { data: TeacherSession | null; error: Error | null };
-
-      if (sessionError || !session) {
-        console.error('Error creating session:', sessionError);
-        return NextResponse.json(
-          { error: 'Failed to create session' },
-          { status: 500 }
-        );
-      }
-
-      // Step 5: Log verification
-      await supabase.from('location_verification_log').insert({
-        teacher_id: user.id,
-        student_id: studentId,
-        session_id: (session as any).id,
-        latitude,
-        longitude,
-        accuracy_meters: accuracy,
-        distance_meters: locationResult.distance,
-        within_geofence: true,
-        geofence_radius_meters: locationResult.allowedRadius,
-        verification_type: 'check_in',
-        success: true,
+      // 1. Who: the device biometric.
+      await verifyAssertion(db, user.id, getRelyingParty(request), {
+        response: validation.data
+          .response as unknown as AuthenticationResponseJSON,
+        challengeToken: validation.data.challengeToken,
       });
+
+      // 2. Where: the phone against the student's home.
+      const fence = checkGeofence(
+        location,
+        {
+          latitude: student.home_latitude,
+          longitude: student.home_longitude,
+        },
+        student.geofence_radius_meters
+      );
+      const tooVague =
+        location.accuracy !== undefined &&
+        location.accuracy > MAX_USABLE_ACCURACY_METERS;
+
+      let allowedByException = false;
+      if (!fence.withinGeofence && !tooVague) {
+        const nowIso = new Date().toISOString();
+        const { data: exceptions } = await db
+          .from('geofence_exceptions')
+          .select('id')
+          .eq('teacher_id', teacher.id)
+          .eq('student_id', student.id)
+          .eq('status', 'approved')
+          .lte('valid_from', nowIso)
+          .gte('valid_until', nowIso)
+          .limit(1);
+        allowedByException = (exceptions ?? []).length > 0;
+      }
+
+      const locationOk =
+        !tooVague && (fence.withinGeofence || allowedByException);
+
+      const logAttempt = async (
+        sessionId: string | null,
+        errorMessage: string | null
+      ) => {
+        // The audit trail must never block the check-in itself.
+        const { error } = await db.from('location_verification_log').insert({
+          teacher_id: teacher.id,
+          student_id: student.id,
+          session_id: sessionId,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy_meters: location.accuracy ?? null,
+          distance_meters: fence.distanceMeters,
+          within_geofence: fence.withinGeofence,
+          geofence_radius_meters: fence.radiusMeters,
+          verification_type: action,
+          success: errorMessage === null,
+          error_message: errorMessage,
+        });
+        if (error) {
+          console.error('Could not write location log:', error.message);
+        }
+      };
+
+      if (!locationOk) {
+        const message = tooVague
+          ? 'Your phone could not get an accurate enough location. Move near a window or outside and try again, or scan the QR code.'
+          : `You appear to be about ${fence.distanceMeters} m from the student’s home (limit ${fence.radiusMeters} m). Check in when you arrive, or scan the QR code.`;
+        await logAttempt(
+          null,
+          tooVague ? 'accuracy too low' : 'outside geofence'
+        );
+        return fail(
+          message,
+          403,
+          tooVague ? 'LOCATION_TOO_VAGUE' : 'OUTSIDE_GEOFENCE'
+        );
+      }
+
+      const sessionLocation = {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: location.accuracy,
+        distanceMeters: fence.distanceMeters,
+        verified: fence.withinGeofence,
+      };
+
+      const session =
+        action === 'check_in'
+          ? await openSession(db, {
+              teacherId: teacher.id,
+              studentId: student.id,
+              parentId: student.parent_id,
+              method: 'biometric',
+              teacherName: teacher.name,
+              studentName: student.name,
+              biometricVerified: true,
+              location: sessionLocation,
+              subject,
+              notes,
+            })
+          : await closeSession(db, open!, {
+              location: sessionLocation,
+              notes,
+            });
+
+      await logAttempt(session.id, null);
 
       return NextResponse.json({
         success: true,
-        sessionId: (session as any).id,
-        checkedInAt: (session as any).checked_in_at,
-        locationVerified: true,
-        biometricVerified: true,
-        distance: locationResult.distance,
+        action,
+        sessionId: session.id,
+        session,
+        distanceMeters: fence.distanceMeters,
+        locationVerified: fence.withinGeofence,
+        usedException: allowedByException,
         message:
-          'Checked in successfully with biometric and location verification',
+          action === 'check_in'
+            ? `Checked in with ${student.name}`
+            : `Checked out. ${session.duration_minutes ?? 0} minutes recorded.`,
       });
     } catch (error) {
-      console.error('Check-in error:', error);
-      return NextResponse.json(
-        { error: 'Failed to check in' },
-        { status: 500 }
-      );
+      if (error instanceof BiometricError) {
+        return fail(error.message, error.status);
+      }
+      if (error instanceof SessionConflictError) {
+        return fail(error.message, 409);
+      }
+      console.error('Biometric check-in error:', error);
+      return fail('The check-in could not be recorded. Please try again.', 500);
     }
   })
 );
-
-/**
- * GET /api/teacher-sessions/check-in-biometric
- *
- * Test endpoint to verify API is working
- */
-export async function GET() {
-  return NextResponse.json({
-    message: 'Biometric Check-In API',
-    version: '1.0',
-    endpoints: {
-      POST: {
-        description:
-          'Check in with biometric authentication and location verification',
-        body: {
-          studentId: 'string (UUID, required)',
-          latitude: 'number (required, -90 to 90)',
-          longitude: 'number (required, -180 to 180)',
-          accuracy: 'number (required, GPS accuracy in meters)',
-          credentialId: 'string (required)',
-          signature: 'string (required, base64 encoded)',
-          authenticatorData: 'string (required, base64 encoded)',
-          clientDataJSON: 'string (required, base64 encoded)',
-        },
-      },
-    },
-  });
-}

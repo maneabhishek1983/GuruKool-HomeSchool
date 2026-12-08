@@ -87,18 +87,40 @@ src/
 
 ### API Route Authentication
 
-All API routes use **Bearer token authentication** (not cookies):
+API routes identify the caller with `resolveRequestAuth()` from
+`@/lib/request-auth`, normally through the wrappers in
+`@/lib/auth-middleware` (`requireTeacher`, `requireParentOrAdmin`, …):
 
 ```typescript
-// Extract token → Create client → Get user
-const authHeader = request.headers.get('authorization');
-const supabase = createClient(url, key, {
-  global: { headers: { Authorization: authHeader } },
-});
-const {
-  data: { user },
-} = await supabase.auth.getUser();
+export const GET = requireTeacherOrAdmin(
+  async (request, { user, authUser }) => {
+    // user: { id, email, role } · authUser: the Supabase auth record
+  }
+);
 ```
+
+It accepts `Authorization: Bearer <access token>` or the browser's session
+cookie. On the client, `installApiAuthInterceptor()` (called from
+`authContext.tsx`) adds the Bearer token to every same-origin `/api/` request,
+and `apiFetch()` from `@/lib/api-client` does the same explicitly.
+
+**Do not use `@supabase/auth-helpers-nextjs` to read the session.** The browser
+client is `createBrowserClient` from `@supabase/ssr`, whose cookie the older
+package cannot parse – it reports every signed-in user as signed out.
+
+### Teacher IDs
+
+`users.id` is the sign-in account; `teachers.id` is a profile created by one
+parent. `teacher_sessions`, `teacher_qr_codes`, `face_verification_audit` and
+`location_verification_log` reference `teachers.id`; `timesheet_entries`,
+`teacher_assignments` and `teacher_biometric_credentials` reference
+`users.id`. Use `@/lib/teacher-context` to go from one to the other.
+
+### Recording Sessions
+
+Every check-in and check-out goes through
+`@/services/teacher-session-recorder` (`openSession`, `closeSession`), whichever
+way the teacher was verified. Do not write to `teacher_sessions` directly.
 
 ### Input Validation
 
@@ -253,7 +275,7 @@ GitHub Actions workflow (`.github/workflows/comprehensive-testing.yml`) runs on 
 
 1. **Session Store Singleton**: `EnhancedSessionStore.getInstance()`. Call `clearAll()` in test `beforeEach`.
 
-2. **Two middleware layers**: The actual Next.js middleware is at root `middleware.ts` — it handles session propagation, role-based route protection (parent/teacher/admin), Redis rate limiting for API routes, CSRF tokens, and request ID correlation. Separately, `src/middleware/` contains reusable utilities (`csrf.ts`, `rate-limit.ts`) imported by the root middleware. Additionally, `lib/api-security.ts` provides `withRateLimit()` for per-route rate limiting inside API handlers.
+2. **Root `middleware.ts` does not run**: the project uses a `src/` directory, so Next.js only loads middleware from `src/middleware.ts`, which does not exist (`src/middleware/` is a folder of helpers). Route protection is done client-side by `AuthGuard` and the role layouts, and server-side by each API route. Do not move the root file into `src/` as it stands – it reads the session with auth-helpers and would redirect every signed-in user away. `lib/api-security.ts` provides `withRateLimit()` for per-route rate limiting.
 
 3. **Scripts use manual .env parsing**: No `dotenv` dependency. Scripts read `.env` directly.
 

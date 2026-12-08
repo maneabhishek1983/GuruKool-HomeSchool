@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { DataSheetsManager } from '@/components/teacher/DataSheetsManager';
 import { TimesheetManager } from '@/components/teacher/TimesheetManager';
 import { QRCheckInOut } from '@/components/teacher/QRCheckInOut';
+import { BiometricCheckIn } from '@/components/teacher/BiometricCheckIn';
 import { MonthlyTimesheetReport } from '@/components/teacher/MonthlyTimesheetReport';
 import { useFaceRecognitionAvailability } from '@/hooks/useFaceRecognitionAvailability';
 
@@ -53,6 +54,7 @@ export default function TeacherDashboard() {
   const router = useRouter();
   const { canUseFaceRecognition } = useFaceRecognitionAvailability();
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [checkInMethod, setCheckInMethod] = useState<'code' | 'device'>('code');
   const [dashboardStats, setDashboardStats] = useState({
     assignedStudents: 0,
     activeSessions: 0,
@@ -73,6 +75,10 @@ export default function TeacherDashboard() {
     }>
   >([]);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
+  // null until the first load; false when no parent has added this teacher.
+  const [hasTeacherProfile, setHasTeacherProfile] = useState<boolean | null>(
+    null
+  );
 
   useEffect(() => {
     if (user) {
@@ -108,6 +114,7 @@ export default function TeacherDashboard() {
         setDashboardStats(data.stats);
         setUpcomingSession(data.upcomingSession);
         setAssignedStudents(data.students || []);
+        setHasTeacherProfile(data.hasTeacherProfile !== false);
       }
     } catch (error) {
       console.error('Error loading dashboard stats:', error);
@@ -321,6 +328,34 @@ export default function TeacherDashboard() {
           className="mb-8"
         />
 
+        {hasTeacherProfile === false && (
+          <div
+            role="status"
+            className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900"
+          >
+            <p className="font-semibold">No family has added you yet</p>
+            <p className="mt-1 text-sm">
+              Ask the parent to add you as a teacher using this email address (
+              {user?.email}). Once they have, your students and check-in will
+              appear here.
+            </p>
+          </div>
+        )}
+        {hasTeacherProfile === true &&
+          !isLoadingStats &&
+          assignedStudents.length === 0 && (
+            <div
+              role="status"
+              className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sky-900"
+            >
+              <p className="font-semibold">No students assigned yet</p>
+              <p className="mt-1 text-sm">
+                The parent needs to assign you to a student before you can check
+                in.
+              </p>
+            </div>
+          )}
+
         <AnimatePresence mode="wait">
           {/* Check-In/Out Tab */}
           {activeTab === 'checkin' && (
@@ -330,34 +365,74 @@ export default function TeacherDashboard() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
             >
-              {canUseFaceRecognition ? (
-                <Suspense
-                  fallback={
-                    <div className="flex items-center justify-center py-12">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
-                    </div>
-                  }
-                >
-                  <FaceCheckIn
-                    onSuccess={entry => {
-                      console.log('Check-in/out successful:', entry);
-                      loadDashboardStats();
-                    }}
-                    onError={error => {
-                      console.error('Check-in/out error:', error);
-                    }}
-                  />
-                </Suspense>
-              ) : (
-                <QRCheckInOut
-                  onSuccess={entry => {
-                    console.log('Check-in/out successful:', entry);
-                    loadDashboardStats();
-                  }}
-                  onError={error => {
-                    console.error('Check-in/out error:', error);
-                  }}
+              <div
+                role="tablist"
+                aria-label="Check-in method"
+                className="mx-auto mb-2 flex max-w-2xl gap-2 px-6"
+              >
+                {(
+                  [
+                    { id: 'code', label: 'Scan QR code' },
+                    { id: 'device', label: 'Fingerprint / Face ID' },
+                  ] as const
+                ).map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={checkInMethod === option.id}
+                    onClick={() => setCheckInMethod(option.id)}
+                    className={`flex-1 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                      checkInMethod === option.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-white/70 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+
+              {checkInMethod === 'device' ? (
+                <BiometricCheckIn
+                  students={assignedStudents.map(student => ({
+                    id: student.id,
+                    name: student.name,
+                  }))}
+                  onSuccess={() => loadDashboardStats()}
                 />
+              ) : (
+                <>
+                  {canUseFaceRecognition ? (
+                    <Suspense
+                      fallback={
+                        <div className="flex items-center justify-center py-12">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+                        </div>
+                      }
+                    >
+                      <FaceCheckIn
+                        onSuccess={entry => {
+                          console.log('Check-in/out successful:', entry);
+                          loadDashboardStats();
+                        }}
+                        onError={error => {
+                          console.error('Check-in/out error:', error);
+                        }}
+                      />
+                    </Suspense>
+                  ) : (
+                    <QRCheckInOut
+                      onSuccess={entry => {
+                        console.log('Check-in/out successful:', entry);
+                        loadDashboardStats();
+                      }}
+                      onError={error => {
+                        console.error('Check-in/out error:', error);
+                      }}
+                    />
+                  )}
+                </>
               )}
             </motion.div>
           )}
