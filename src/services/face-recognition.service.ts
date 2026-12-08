@@ -77,6 +77,25 @@ export class FaceRecognitionService {
     }
   }
 
+  /** Runs each network once on a small blank picture; errors are ignored. */
+  private async warmUp(): Promise<void> {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 160;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      await faceapi.detectSingleFace(canvas, DETECTION_OPTIONS);
+      await faceapi.detectFaceLandmarks(canvas);
+      await faceapi.computeFaceDescriptor(canvas);
+    } catch {
+      // A failed warm-up only means the first real scan is slower.
+    }
+  }
+
   /**
    * Internal method to load models
    * Loads models in parallel with a timeout for mobile network resilience
@@ -123,6 +142,11 @@ export class FaceRecognitionService {
 
       await Promise.race([loadWithTimeout, timeoutPromise]);
       clearInterval(progressInterval);
+
+      // The first run of each network is slow on a phone (the GPU programs
+      // are built then): several seconds on an iPhone, during which the
+      // scanner showed nothing. Run each once now, on a blank picture.
+      await this.warmUp();
 
       onProgress?.(100);
 

@@ -127,6 +127,9 @@ export function FaceScanner({
   const [currentDetection, setCurrentDetection] =
     useState<FaceDetectionResult | null>(null);
   const [statusMessage, setStatusMessage] = useState('Initializing...');
+  /** False until the first picture has been checked for a face. */
+  const [firstFrameDone, setFirstFrameDone] = useState(false);
+  const firstFrameDoneRef = useRef(false);
   const [, setLivenessState] = useState(!livenessRequired);
 
   // The detection loop reads these through refs, so it always sees the
@@ -414,6 +417,19 @@ export function FaceScanner({
 
       try {
         const detection = await detectFace(videoRef.current);
+        // The scanner may have closed (for example after a match) or a
+        // newer loop taken over while this frame was being read.
+        if (
+          gen !== loopGenRef.current ||
+          !videoRef.current ||
+          !canvasRef.current
+        ) {
+          return;
+        }
+        if (!firstFrameDoneRef.current) {
+          firstFrameDoneRef.current = true;
+          setFirstFrameDone(true);
+        }
         const stats = statsRef.current;
         stats.frames += 1;
         if (Date.now() - stats.since > 6000) {
@@ -646,6 +662,12 @@ export function FaceScanner({
   // Start detection when ready
   useEffect(() => {
     if (cameraReady && isReady && enabled) {
+      // Count the report's six seconds from when scanning starts, not from
+      // when the screen opened (model loading and camera start-up).
+      statsRef.current.since = Date.now();
+      if (!firstFrameDoneRef.current) {
+        setStatusMessage('Starting face detection…');
+      }
       runDetection();
     }
 
@@ -698,6 +720,16 @@ export function FaceScanner({
     currentDetection?.qualityScore ?? 0,
     currentDetection
   );
+  // "Poor" is only shown for a face that was found and is poor. Before the
+  // first check, or while no face is in view, say so plainly instead.
+  const qualityLabel = !firstFrameDone
+    ? 'Starting…'
+    : !currentDetection
+      ? 'No face yet'
+      : quality.level.charAt(0).toUpperCase() + quality.level.slice(1);
+  const qualityMessage = !firstFrameDone
+    ? 'Getting the face detector ready – this takes a moment the first time.'
+    : quality.message;
 
   const mirrorStyle =
     facing === 'user' ? { transform: 'scaleX(-1)' } : undefined;
@@ -833,16 +865,18 @@ export function FaceScanner({
           </span>
           <span
             className={`text-sm font-medium ${
-              quality.level === 'excellent'
-                ? 'text-green-600'
-                : quality.level === 'good'
-                  ? 'text-green-500'
-                  : quality.level === 'fair'
-                    ? 'text-yellow-600'
-                    : 'text-red-600'
+              !currentDetection
+                ? 'text-neutral-500'
+                : quality.level === 'excellent'
+                  ? 'text-green-600'
+                  : quality.level === 'good'
+                    ? 'text-green-500'
+                    : quality.level === 'fair'
+                      ? 'text-yellow-600'
+                      : 'text-red-600'
             }`}
           >
-            {quality.level.charAt(0).toUpperCase() + quality.level.slice(1)}
+            {qualityLabel}
           </span>
         </div>
         <div className="h-2 bg-neutral-200 rounded-full overflow-hidden">
@@ -863,7 +897,7 @@ export function FaceScanner({
             transition={{ duration: 0.3 }}
           />
         </div>
-        <p className="text-xs text-neutral-500 mt-2">{quality.message}</p>
+        <p className="text-xs text-neutral-500 mt-2">{qualityMessage}</p>
       </div>
 
       {/* Debug Info */}
