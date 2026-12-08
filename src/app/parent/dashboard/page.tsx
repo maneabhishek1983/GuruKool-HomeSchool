@@ -1,7 +1,6 @@
 'use client';
 
 import { useAuthContext } from '@/lib/authContext';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CreateStudentForm from '@/components/parent/CreateStudentForm';
@@ -13,15 +12,10 @@ import { StudentProfile, TeacherProfile } from '@/types';
 import { academicStandardsService } from '@/services/academic-standards.service';
 import { DatabaseService } from '@/services/database.service';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
-import {
-  LiquidLearningLayout,
-  GlassHeader,
-  LiquidButton,
-} from '@/components/layouts/LiquidLearningLayout';
-import { FloatingActionButton } from '@/design-system/components/interactive/FloatingActionButton';
+import { Link2, Plus, UserPlus } from 'lucide-react';
+import { useTabParam } from '@/lib/useTabParam';
 import ParentDashboardHero from '@/components/parent/ParentDashboardHero';
 import StudentMediaGallery from '@/components/parent/StudentMediaGallery';
-import { Liquid3DOrb } from '@/components/ui/Liquid3DOrb';
 import { supabase } from '@/lib/supabase';
 
 // Dashboard Components
@@ -42,9 +36,10 @@ interface DashboardStatsData {
   }[];
 }
 
+const PARENT_TABS = ['overview', 'sessions'] as const;
+
 export default function ParentDashboard() {
-  const { user, logout } = useAuthContext();
-  const router = useRouter();
+  const { user } = useAuthContext();
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [sessions, setSessions] = useState<TimesheetEntry[]>([]);
@@ -69,9 +64,7 @@ export default function ParentDashboard() {
   );
 
   // Active tab for dashboard sections
-  const [activeTab, setActiveTab] = useState<'overview' | 'sessions'>(
-    'overview'
-  );
+  const [activeTab, setActiveTab] = useTabParam(PARENT_TABS, 'overview');
 
   useEffect(() => {
     if (user?.id) {
@@ -289,119 +282,14 @@ export default function ParentDashboard() {
   // Use monthly hours from API (filters to current month)
   const monthlyHours = dashboardStats.monthlyHours;
 
-  // FAB actions
-  const fabActions = [
-    {
-      id: 'add-student',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-          />
-        </svg>
-      ),
-      label: 'Add Student',
-      onClick: () => setShowCreateStudentModal(true),
-      color: 'primary' as const,
-    },
-    {
-      id: 'add-teacher',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-          />
-        </svg>
-      ),
-      label: 'Add Teacher',
-      onClick: () => setShowCreateTeacherModal(true),
-      color: 'secondary' as const,
-    },
-    {
-      id: 'manage-assignments',
-      icon: (
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      label: 'Manage Assignments',
-      onClick: () => setShowAssignmentModal(true),
-      color: 'success' as const,
-    },
-  ];
-
   if (!user) {
-    return (
-      <LiquidLearningLayout variant="default" gradientTheme="primary">
-        <div className="min-h-screen flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl p-8 border border-slate-200/50"
-          >
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg
-                className="w-8 h-8 text-red-600"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                />
-              </svg>
-            </div>
-            <h1 className="text-2xl font-bold text-slate-900 mb-2">
-              Access Denied
-            </h1>
-            <p className="text-slate-600 mb-6">
-              Please log in to access the parent dashboard.
-            </p>
-            <LiquidButton
-              variant="primary"
-              onClick={() => router.push('/login')}
-            >
-              Go to Login
-            </LiquidButton>
-          </motion.div>
-        </div>
-      </LiquidLearningLayout>
-    );
+    return null; // the parent layout sends signed-out people to sign in
   }
 
   if (isLoading) {
     return (
-      <LiquidLearningLayout variant="default" gradientTheme="primary">
-        <div className="min-h-screen flex items-center justify-center p-4">
+      <>
+        <div className="flex min-h-[60vh] items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -435,80 +323,71 @@ export default function ParentDashboard() {
             <p className="text-sm text-slate-500 mt-2">Please wait a moment</p>
           </motion.div>
         </div>
-      </LiquidLearningLayout>
+      </>
     );
   }
 
   return (
-    <LiquidLearningLayout
-      variant="default"
-      gradientTheme="primary"
-      showMeshBackground
-    >
-      {/* Glass Header */}
-      <GlassHeader>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
-            <div className="flex items-center space-x-4">
-              <div className="relative w-12 h-12 flex items-center justify-center">
-                <Liquid3DOrb
-                  size="sm"
-                  variant="primary"
-                  theme="literacy"
-                  interactive={true}
-                  className="scale-125"
-                >
-                  <span className="text-xl">👨‍👩‍👧‍👦</span>
-                </Liquid3DOrb>
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-teal-500 bg-clip-text text-transparent">
-                  Parent Dashboard
-                </h1>
-                <p className="text-sm text-slate-600">
-                  Welcome back, {user.name}!
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-3">
-              <button
-                onClick={() => router.push('/')}
-                className="px-4 py-2 text-slate-600 hover:text-slate-900 font-medium transition-colors"
-              >
-                Home
-              </button>
-              <LiquidButton variant="primary" onClick={() => logout()}>
-                Logout
-              </LiquidButton>
-            </div>
+    <>
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+            {activeTab === 'overview' ? 'Home' : 'Visits'}
+          </h1>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAssignmentModal(true)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
+            >
+              <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />
+              Assign tutors
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateTeacherModal(true)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
+            >
+              <UserPlus size={18} strokeWidth={1.75} aria-hidden="true" />
+              Add tutor
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateStudentModal(true)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gk-brand px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover"
+            >
+              <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+              Add child
+            </button>
           </div>
         </div>
-      </GlassHeader>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Dashboard Hero */}
-        <ParentDashboardHero
-          parentName={user?.name}
-          students={students.map(s => {
-            // Get individual student progress from API data
-            const studentData = dashboardStats.studentProgress.find(
-              sp => sp.studentId === s.id
-            );
-            return {
-              id: s.id,
-              name: s.name,
-              progress: studentData?.progress || 0,
-              activeSession: sessions.some(
-                sess => sess.student_id === s.id && sess.status === 'checked_in'
-              ),
-            };
-          })}
-          totalStudents={students.length}
-          weeklyHours={monthlyHours}
-          onAddStudent={() => setShowCreateStudentModal(true)}
-          onViewProgress={() => setActiveTab('sessions')}
-          className="mb-8"
-        />
+        {activeTab === 'overview' && (
+          <ParentDashboardHero
+            parentName={user?.name}
+            students={students.map(s => {
+              // Get individual student progress from API data
+              const studentData = dashboardStats.studentProgress.find(
+                sp => sp.studentId === s.id
+              );
+              return {
+                id: s.id,
+                name: s.name,
+                progress: studentData?.progress || 0,
+                activeSession: sessions.some(
+                  sess =>
+                    sess.student_id === s.id && sess.status === 'checked_in'
+                ),
+              };
+            })}
+            totalStudents={students.length}
+            weeklyHours={monthlyHours}
+            onAddStudent={() => setShowCreateStudentModal(true)}
+            onViewProgress={() => setActiveTab('sessions')}
+            className="mb-8"
+          />
+        )}
 
         {/* Error Display */}
         <AnimatePresence>
@@ -557,52 +436,34 @@ export default function ParentDashboard() {
           )}
         </AnimatePresence>
 
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-2 mb-8 bg-white/80 backdrop-blur-sm rounded-xl p-1 border border-slate-200/50 w-fit">
-          {(['overview', 'sessions'] as const).map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-6 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                activeTab === tab
-                  ? 'bg-sky-500 text-white shadow-md'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              {tab === 'overview' ? 'Overview' : 'Sessions'}
-              {tab === 'sessions' && activeSessions > 0 && (
-                <span className="ml-2 px-1.5 py-0.5 text-xs bg-green-500 text-white rounded-full">
-                  {activeSessions}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+        {/* Statistics Cards and media: Home only */}
+        {activeTab === 'overview' && (
+          <>
+            <DashboardStats
+              totalStudents={students.length}
+              totalTeachers={teachers.length}
+              totalSessions={sessions.length}
+              monthlyHours={`${monthlyHours}h`}
+              avgProgress={avgProgress}
+              students={students}
+              teachers={teachers}
+              onAssignTeacher={student => {
+                setSelectedStudent(student);
+                setShowAssignmentModal(true);
+              }}
+            />
 
-        {/* Statistics Cards */}
-        <DashboardStats
-          totalStudents={students.length}
-          totalTeachers={teachers.length}
-          totalSessions={sessions.length}
-          monthlyHours={`${monthlyHours}h`}
-          avgProgress={avgProgress}
-          students={students}
-          teachers={teachers}
-          onAssignTeacher={student => {
-            setSelectedStudent(student);
-            setShowAssignmentModal(true);
-          }}
-        />
-
-        {/* Student Media Gallery - Netflix Style */}
-        <StudentMediaGallery
-          className="mb-8"
-          students={students.map(s => ({ id: s.id, name: s.name }))}
-          onUpload={() => {
-            // TODO: Implement upload modal
-            console.log('Upload media clicked');
-          }}
-        />
+            {/* Student Media Gallery - Netflix Style */}
+            <StudentMediaGallery
+              className="mb-8"
+              students={students.map(s => ({ id: s.id, name: s.name }))}
+              onUpload={() => {
+                // TODO: Implement upload modal
+                console.log('Upload media clicked');
+              }}
+            />
+          </>
+        )}
 
         {/* Content based on active tab */}
         {activeTab === 'overview' ? (
@@ -641,14 +502,6 @@ export default function ParentDashboard() {
           />
         )}
       </div>
-
-      {/* Floating Action Button */}
-      <FloatingActionButton
-        actions={fabActions}
-        position="bottom-right"
-        variant="solid"
-        color="primary"
-      />
 
       {/* Modals */}
       <AnimatePresence>
@@ -842,6 +695,6 @@ export default function ParentDashboard() {
           </div>
         )}
       </AnimatePresence>
-    </LiquidLearningLayout>
+    </>
   );
 }

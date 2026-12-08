@@ -10,6 +10,27 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // App design tokens (2026-12 refresh). Use these for new work.
+        gk: {
+          canvas: '#FAF9F6', // app background
+          surface: '#FFFFFF', // cards, sheets
+          line: '#E2E8F0', // hairline borders
+          'line-strong': '#CBD5E1',
+          ink: '#0F172A', // headings, body
+          muted: '#475569', // secondary text
+          subtle: '#64748B', // tertiary text (meets 4.5:1 on white)
+          brand: '#1E4D3B', // primary buttons, active nav
+          'brand-hover': '#173D2F',
+          'brand-tint': '#E7EFEA', // active nav background
+          'ok-bg': '#DCFCE7',
+          'ok-fg': '#166534',
+          'wait-bg': '#FEF3C7',
+          'wait-fg': '#92400E',
+          'plan-bg': '#E0F2FE',
+          'plan-fg': '#075985',
+          'err-bg': '#FEE2E2',
+          'err-fg': '#991B1B',
+        },
         // GuruKool Education Theme - Professional yet approachable
         gurukool: {
           // Primary Blue - Trust, knowledge, professionalism
@@ -174,7 +195,13 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-inter)', 'Inter', 'system-ui', 'sans-serif'],
+        display: [
+          'var(--font-jakarta)',
+          'Plus Jakarta Sans',
+          'system-ui',
+          'sans-serif',
+        ],
         mono: ['JetBrains Mono', 'Consolas', 'monospace'],
       },
       fontSize: {

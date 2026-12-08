@@ -215,6 +215,25 @@ function LoginForm() {
     return '/parent/dashboard';
   };
 
+  /**
+   * Where to go after signing in: the page that sent the person here
+   * (`?next=`), if it is in their own area of the app, else their home.
+   */
+  const destinationFor = (r?: string) => {
+    const home = routeFor(r);
+    const next = searchParams.get('next');
+    const area = home.split('/')[1];
+    if (
+      next &&
+      next.startsWith(`/${area}/`) &&
+      !next.startsWith('//') &&
+      !next.includes('\\')
+    ) {
+      return next;
+    }
+    return home;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -238,7 +257,7 @@ function LoginForm() {
       } else {
         const result = await login(email, password);
         if (result.success) {
-          router.push(routeFor(result.user?.role));
+          router.push(destinationFor(result.user?.role));
         } else {
           setError(result.error || 'Sign-in failed.');
         }
