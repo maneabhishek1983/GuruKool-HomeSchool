@@ -29,7 +29,7 @@ jobs:
   # Unit and Integration Tests
   unit-tests:
     name: Unit & Integration Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -63,7 +63,7 @@ jobs:
   # E2E Tests
   e2e-tests:
     name: End-to-End Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -110,7 +110,7 @@ jobs:
   # Security & Penetration Tests
   security-tests:
     name: Security & Penetration Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -157,7 +157,7 @@ jobs:
   # Regression Tests
   regression-tests:
     name: Regression Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -204,7 +204,7 @@ jobs:
   # Performance Tests
   performance-tests:
     name: Performance Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -248,7 +248,7 @@ jobs:
   # Comprehensive Testing (All-in-one)
   comprehensive-tests:
     name: Comprehensive Testing
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [unit-tests, e2e-tests, security-tests, regression-tests, performance-tests]
     
     steps:
@@ -296,7 +296,7 @@ jobs:
   # Accessibility Tests
   accessibility-tests:
     name: Accessibility Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     
     steps:
       - name: Checkout code
@@ -344,7 +344,7 @@ jobs:
   # Runs without DB seeding; catches accidental data leaks before any UI test runs.
   api-contract-tests:
     name: API Contract Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout code
@@ -384,7 +384,7 @@ jobs:
   # Cross-browser Tests
   cross-browser-tests:
     name: Cross-browser Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         browser: [chromium, firefox, webkit, 'Mobile Chrome', 'Mobile Safari']
@@ -434,7 +434,7 @@ jobs:
   # Test Summary and Reporting
   test-summary:
     name: Test Summary
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [unit-tests, e2e-tests, security-tests, regression-tests, performance-tests, comprehensive-tests, accessibility-tests, cross-browser-tests]
     if: always()
     
@@ -535,7 +535,7 @@ jobs:
   # Security Alert on Critical Issues
   security-alert:
     name: Security Alert
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [security-tests, comprehensive-tests]
     if: always() && (needs.security-tests.result == 'failure' || needs.comprehensive-tests.result == 'failure')
     
