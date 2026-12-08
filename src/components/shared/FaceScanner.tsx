@@ -25,6 +25,18 @@ import {
  * Liveness defaults to ON in 'verify' mode, OFF in 'enroll' mode.
  * Emergency disable via NEXT_PUBLIC_FACE_LIVENESS_REQUIRED=false.
  */
+type CameraFacing = 'user' | 'environment';
+const FACING_STORAGE_KEY = 'gk-face-camera';
+
+function readSavedFacing(fallback: CameraFacing): CameraFacing {
+  try {
+    const saved = window.localStorage.getItem(FACING_STORAGE_KEY);
+    return saved === 'user' || saved === 'environment' ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const LIVENESS_DISABLED_VIA_ENV =
   process.env.NEXT_PUBLIC_FACE_LIVENESS_REQUIRED === 'false';
 
@@ -101,6 +113,15 @@ export function FaceScanner({
     !LIVENESS_DISABLED_VIA_ENV && (requireLiveness ?? mode === 'verify');
 
   const [cameraReady, setCameraReady] = useState(false);
+  /**
+   * Which camera to use. A teacher checking a child in points the phone at
+   * the child, so check-in starts on the back camera; set-up starts on the
+   * front. The last choice is remembered on this device.
+   */
+  const [facing, setFacing] = useState<CameraFacing>(() =>
+    readSavedFacing(mode === 'verify' ? 'environment' : 'user')
+  );
+  const [hasTwoCameras, setHasTwoCameras] = useState(false);
   /** The camera's own shape, so the frame shows the whole picture. */
   const [videoAspect, setVideoAspect] = useState<string | null>(null);
   const [currentDetection, setCurrentDetection] =
@@ -236,7 +257,7 @@ export function FaceScanner({
       // Avoid fixed dimensions that some mobile cameras can't satisfy
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: 'user',
+          facingMode: { ideal: facing },
           width: { ideal: 640, min: 320 },
           height: { ideal: 480, min: 240 },
         },
@@ -303,7 +324,7 @@ export function FaceScanner({
     } finally {
       cameraStartingRef.current = false;
     }
-  }, [onError]);
+  }, [onError, facing]);
 
   // Stop camera
   const stopCamera = useCallback(() => {
@@ -317,6 +338,33 @@ export function FaceScanner({
     }
     setCameraReady(false);
   }, []);
+
+  // Offer the switch only on devices with more than one camera.
+  useEffect(() => {
+    if (!cameraReady || !navigator.mediaDevices?.enumerateDevices) {
+      return;
+    }
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then(devices =>
+        setHasTwoCameras(
+          devices.filter(d => d.kind === 'videoinput').length > 1
+        )
+      )
+      .catch(() => undefined);
+  }, [cameraReady]);
+
+  const switchCamera = useCallback(() => {
+    const next: CameraFacing = facing === 'user' ? 'environment' : 'user';
+    try {
+      window.localStorage.setItem(FACING_STORAGE_KEY, next);
+    } catch {
+      // storage unavailable: the choice lasts for this visit only
+    }
+    // startCamera depends on `facing`, so the start-up effect stops the
+    // current camera and opens the other one.
+    setFacing(next);
+  }, [facing]);
 
   // Detection loop
   const runDetection = useCallback(
@@ -576,6 +624,9 @@ export function FaceScanner({
     currentDetection
   );
 
+  const mirrorStyle =
+    facing === 'user' ? { transform: 'scaleX(-1)' } : undefined;
+
   return (
     <div className="relative w-full max-w-lg mx-auto">
       {/* Loading State */}
@@ -612,6 +663,8 @@ export function FaceScanner({
       )}
 
       {/* Video Container */}
+      {/* The front camera is shown mirrored, like a mirror; the back camera
+          is shown as it is. */}
       <div
         className="relative mx-auto aspect-[4/3] max-h-[60vh] max-w-full bg-neutral-900 rounded-xl overflow-hidden"
         style={videoAspect ? { aspectRatio: videoAspect } : undefined}
@@ -623,14 +676,30 @@ export function FaceScanner({
           playsInline
           muted
           className="absolute inset-0 w-full h-full object-cover"
-          style={{ transform: 'scaleX(-1)' }}
+          style={mirrorStyle}
         />
         {/* Same mirroring and cropping as the video, so the box sits on the face. */}
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full object-cover"
-          style={{ transform: 'scaleX(-1)' }}
+          style={mirrorStyle}
         />
+
+        {hasTwoCameras && (
+          <button
+            type="button"
+            onClick={switchCamera}
+            disabled={!cameraReady}
+            className="absolute right-3 top-3 z-10 rounded-full bg-black/60 px-3 py-2 text-sm font-medium text-white backdrop-blur disabled:opacity-50"
+            aria-label={
+              facing === 'user'
+                ? 'Switch to the back camera'
+                : 'Switch to the front camera'
+            }
+          >
+            🔄 {facing === 'user' ? 'Back camera' : 'Front camera'}
+          </button>
+        )}
 
         {/* Scan Guide Overlay */}
         <div className="absolute inset-0 pointer-events-none">
