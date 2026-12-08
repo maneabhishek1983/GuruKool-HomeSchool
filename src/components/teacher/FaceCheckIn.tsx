@@ -16,6 +16,14 @@
 import { DEFAULT_LIVENESS_CONFIG, dualEyeEAR } from '@/lib/face-liveness';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  QrCode,
+  ScanFace,
+  X,
+} from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
 import { FaceScanner } from '@/components/shared/FaceScanner';
 import { QRScanner } from '@/components/shared/QRScanner';
@@ -86,6 +94,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
   const [method, setMethod] = useState<VerificationMethod>('face');
   const [step, setStep] = useState<CheckInStep>('select_method');
   const [students, setStudents] = useState<Student[]>([]);
+  const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [verifyResult, setVerifyResult] = useState<FaceVerifyResponse | null>(
     null
@@ -117,6 +126,8 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
       }
     } catch (err) {
       console.error('Failed to load students:', err);
+    } finally {
+      setStudentsLoaded(true);
     }
   };
 
@@ -143,6 +154,33 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
       console.error('Failed to check active session:', err);
     }
   };
+
+  // Go straight to the camera when the child is obvious: the child of the
+  // lesson now running (to check out), or the only child set up for face
+  // check. Otherwise go to the list of children. Once, when the screen opens.
+  const autoRoutedRef = useRef(false);
+  useEffect(() => {
+    if (
+      autoRoutedRef.current ||
+      !canUseFaceRecognition ||
+      !studentsLoaded ||
+      step !== 'select_method'
+    ) {
+      return;
+    }
+    autoRoutedRef.current = true;
+    const enrolled = students.filter(st => st.hasFaceEnrolled);
+    const obvious =
+      enrolled.find(st => st.id === activeSession?.studentId) ??
+      (enrolled.length === 1 ? enrolled[0] : undefined);
+    setMethod('face');
+    if (obvious) {
+      setSelectedStudent(obvious);
+      setStep('scanning');
+    } else {
+      setStep('select_student');
+    }
+  }, [canUseFaceRecognition, studentsLoaded, students, activeSession, step]);
 
   // Auto-fallback: if face recognition is unavailable, switch to QR immediately
   useEffect(() => {
@@ -352,7 +390,7 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
 
   // Reset flow
   const resetFlow = () => {
-    setStep('select_method');
+    setStep(canUseFaceRecognition ? 'select_student' : 'select_method');
     setSelectedStudent(null);
     setVerifyResult(null);
     setError(null);
@@ -365,96 +403,80 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
     setError(null);
   };
 
-  return (
-    <div className="max-w-2xl mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="text-center">
-        <h2 className="text-2xl font-bold text-neutral-900 mb-2">
-          Teacher Check-In/Out
-        </h2>
-        <p className="text-neutral-600">
-          Verify student attendance using face recognition or QR code
-        </p>
-      </div>
+  const activeChildName = activeSession
+    ? students.find(s => s.id === activeSession.studentId)?.name
+    : undefined;
+  const primaryBtn =
+    'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gk-brand px-5 font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover';
+  const secondaryBtn =
+    'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-gk-line bg-white px-5 font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50';
+  const fade = {
+    initial: { opacity: 0, y: 6 },
+    animate: { opacity: 1, y: 0 },
+    exit: { opacity: 0, y: -6 },
+    transition: { duration: 0.18 },
+  };
 
-      {/* Active Session Banner */}
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      {/* A lesson is running: this scan will check out */}
       {activeSession && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-green-50 border border-green-200 rounded-xl p-4"
-        >
-          <div className="flex items-center space-x-3">
-            <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
-            <div>
-              <h3 className="font-semibold text-green-800">
-                Active Session in Progress
-              </h3>
-              <p className="text-sm text-green-600">
-                Student:{' '}
-                {students.find(s => s.id === activeSession.studentId)?.name ||
-                  'Unknown'}
-              </p>
-              <p className="text-sm text-green-700 mt-1">
-                To check out, scan the child&apos;s face or the QR code again.
-              </p>
-            </div>
-          </div>
-        </motion.div>
+        <div className="flex items-center gap-3 rounded-2xl border border-gk-line bg-white px-4 py-3">
+          <span className="relative flex h-3 w-3 flex-none">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E8A317] opacity-60 motion-reduce:hidden" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-[#E8A317]" />
+          </span>
+          <p className="text-sm text-gk-ink">
+            <span className="font-semibold">
+              Lesson running with {activeChildName ?? 'your student'}.
+            </span>{' '}
+            <span className="text-gk-muted">
+              Scan their face or QR code to check out.
+            </span>
+          </p>
+        </div>
       )}
 
       {/* Error Message */}
       <AnimatePresence>
-        {error && (
+        {error && step !== 'error' && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="bg-red-50 border border-red-200 rounded-xl p-4"
+            {...fade}
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-gk-err-bg p-4"
           >
-            <div className="flex items-center justify-between">
-              <p className="text-red-700">{error}</p>
-              <button
-                onClick={() => setError(null)}
-                className="text-red-500 hover:text-red-700"
-              >
-                &#10005;
-              </button>
-            </div>
+            <p className="text-sm text-gk-err-fg">{error}</p>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss"
+              className="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-gk-err-fg hover:bg-white/60"
+            >
+              <X size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Main Content */}
-      <div className="bg-white rounded-2xl shadow-soft border border-neutral-200 p-6">
+      <div className="rounded-2xl border border-gk-line bg-white p-5 sm:p-6">
         <AnimatePresence mode="wait">
           {/* Step: Select Method */}
           {step === 'select_method' && (
-            <motion.div
-              key="select_method"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <h3 className="text-lg font-semibold text-neutral-900 text-center">
-                Choose Verification Method
+            <motion.div key="select_method" {...fade} className="space-y-5">
+              <h3 className="font-display text-lg font-bold text-gk-ink">
+                How will you check in?
               </h3>
 
-              {/* HTTPS warning banner */}
               {!isSecureContext && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                  <p className="text-sm text-amber-800">
-                    Face recognition requires HTTPS. Use QR code on this
-                    connection, or switch to a secure (HTTPS) connection for
-                    face scanning.
-                  </p>
-                </div>
+                <p className="rounded-xl bg-gk-wait-bg p-3 text-sm text-gk-wait-fg">
+                  Face check needs a secure (https) connection. Use the QR code
+                  on this connection.
+                </p>
               )}
 
-              <div className="grid grid-cols-2 gap-4">
-                {/* Face Recognition Option */}
-                <motion.button
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
                   onClick={() => {
                     if (canUseFaceRecognition) {
                       setMethod('face');
@@ -462,183 +484,132 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                     }
                   }}
                   disabled={!canUseFaceRecognition}
-                  className={`p-6 border-2 rounded-xl transition-colors text-center ${
-                    canUseFaceRecognition
-                      ? 'bg-purple-50 hover:bg-purple-100 border-purple-200'
-                      : 'bg-neutral-100 border-neutral-200 cursor-not-allowed opacity-60'
-                  }`}
-                  {...(canUseFaceRecognition
-                    ? { whileHover: { scale: 1.02 }, whileTap: { scale: 0.98 } }
-                    : {})}
+                  className="flex flex-col items-start gap-2 rounded-xl border-2 border-gk-brand bg-gk-brand-tint p-4 text-left transition-colors duration-150 hover:bg-[#dbe8e0] disabled:cursor-not-allowed disabled:border-gk-line disabled:bg-slate-50 disabled:opacity-70"
                 >
-                  <div className="text-4xl mb-3">&#128100;</div>
-                  <h4
-                    className={`font-semibold mb-1 ${
-                      canUseFaceRecognition
-                        ? 'text-purple-800'
-                        : 'text-neutral-500'
-                    }`}
-                  >
-                    Face Scan
-                  </h4>
-                  <p
-                    className={`text-xs ${
-                      canUseFaceRecognition
-                        ? 'text-purple-600'
-                        : 'text-neutral-400'
-                    }`}
-                  >
+                  <ScanFace
+                    size={28}
+                    strokeWidth={1.75}
+                    className="text-gk-brand"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-gk-ink">
+                    Child&apos;s face
+                  </span>
+                  <span className="text-sm text-gk-muted">
                     {canUseFaceRecognition
-                      ? 'Verify with face recognition'
-                      : (unavailableReason ?? 'Unavailable')}
-                  </p>
-                  {canUseFaceRecognition && (
-                    <span className="inline-block mt-2 px-2 py-1 bg-purple-200 text-purple-800 text-xs rounded-full">
-                      Recommended
-                    </span>
-                  )}
-                </motion.button>
-
-                {/* QR Code Option (Always Available) */}
-                <motion.button
+                      ? 'Quickest – about 5 seconds'
+                      : (unavailableReason ?? 'Not available here')}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setMethod('qr');
                     setStep('scanning');
                   }}
-                  className="p-6 bg-blue-50 hover:bg-blue-100 border-2 border-blue-200 rounded-xl transition-colors text-center"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
+                  className="flex flex-col items-start gap-2 rounded-xl border border-gk-line p-4 text-left transition-colors duration-150 hover:bg-slate-50"
                 >
-                  <div className="text-4xl mb-3">&#128247;</div>
-                  <h4 className="font-semibold text-blue-800 mb-1">QR Code</h4>
-                  <p className="text-xs text-blue-600">
-                    Scan parent&apos;s QR code
-                  </p>
-                  <span className="inline-block mt-2 px-2 py-1 bg-blue-200 text-blue-800 text-xs rounded-full">
-                    {canUseFaceRecognition ? 'Fallback' : 'Available'}
+                  <QrCode
+                    size={28}
+                    strokeWidth={1.75}
+                    className="text-gk-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="font-semibold text-gk-ink">QR code</span>
+                  <span className="text-sm text-gk-muted">
+                    The family&apos;s code – always works
                   </span>
-                </motion.button>
+                </button>
               </div>
             </motion.div>
           )}
 
           {/* Step: Select Student (for Face Recognition) */}
           {step === 'select_student' && method === 'face' && (
-            <motion.div
-              key="select_student"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-neutral-900">
-                  Select Student
+            <motion.div key="select_student" {...fade} className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-bold text-gk-ink">
+                  Who are you teaching?
                 </h3>
                 <button
+                  type="button"
                   onClick={switchToQRFallback}
-                  className="text-sm text-blue-600 hover:text-blue-800"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-gk-brand"
                 >
-                  Switch to QR Code &#8594;
+                  <QrCode size={16} strokeWidth={2} aria-hidden="true" />
+                  Use QR code
                 </button>
               </div>
 
-              <div className="grid gap-3 max-h-80 overflow-y-auto">
+              <ul className="divide-y divide-gk-line overflow-hidden rounded-xl border border-gk-line">
                 {students.map(student => (
-                  <motion.button
-                    key={student.id}
-                    onClick={() => {
-                      setSelectedStudent(student);
-                      setStep('scanning');
-                    }}
-                    disabled={!student.hasFaceEnrolled}
-                    className={`p-4 rounded-xl border-2 text-left transition-colors ${
-                      student.hasFaceEnrolled
-                        ? 'bg-white hover:bg-neutral-50 border-neutral-200'
-                        : 'bg-neutral-100 border-neutral-200 cursor-not-allowed opacity-60'
-                    }`}
-                    whileHover={student.hasFaceEnrolled ? { scale: 1.01 } : {}}
-                    whileTap={student.hasFaceEnrolled ? { scale: 0.99 } : {}}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="font-semibold text-neutral-900">
+                  <li key={student.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedStudent(student);
+                        setStep('scanning');
+                      }}
+                      disabled={!student.hasFaceEnrolled}
+                      className="flex min-h-[64px] w-full items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-gk-brand-tint font-display font-bold text-gk-brand"
+                      >
+                        {student.name.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-gk-ink">
                           {student.name}
-                        </h4>
-                        <p className="text-sm text-neutral-500">
-                          {student.grade}
-                        </p>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        {student.hasActiveSession && (
-                          <span className="px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full">
-                            Active
-                          </span>
-                        )}
-                        {student.hasFaceEnrolled ? (
-                          <span className="text-green-500">&#10004;</span>
-                        ) : (
-                          <span className="text-xs text-neutral-400">
-                            No face enrolled
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </motion.button>
+                        </span>
+                        <span className="block text-sm text-gk-muted">
+                          {student.hasActiveSession
+                            ? 'Lesson running – scan to check out'
+                            : student.hasFaceEnrolled
+                              ? student.grade
+                              : 'Face check not set up – use the QR code'}
+                        </span>
+                      </span>
+                      {student.hasFaceEnrolled && (
+                        <ChevronRight
+                          size={20}
+                          strokeWidth={1.75}
+                          className="text-gk-subtle"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  </li>
                 ))}
-
                 {students.length === 0 && (
-                  <div className="text-center py-8 text-neutral-500">
-                    <p>No assigned students found</p>
-                  </div>
+                  <li className="px-4 py-8 text-center text-gk-muted">
+                    No students are assigned to you yet. The parent assigns you
+                    from their Home page.
+                  </li>
                 )}
-              </div>
-
-              <button
-                onClick={resetFlow}
-                className="w-full px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-xl transition-colors"
-              >
-                Back
-              </button>
+              </ul>
             </motion.div>
           )}
 
           {/* Step: Scanning (Face) */}
           {step === 'scanning' && method === 'face' && selectedStudent && (
-            <motion.div
-              key="scanning_face"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <div className="flex items-center justify-between">
+            <motion.div key="scanning_face" {...fade} className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-semibold text-neutral-900">
-                    Verify: {selectedStudent.name}
+                  <h3 className="font-display text-lg font-bold text-gk-ink">
+                    {activeSession?.studentId === selectedStudent.id
+                      ? 'Check out'
+                      : 'Check in'}{' '}
+                    · {selectedStudent.name}
                   </h3>
-                  <ol className="mt-1 space-y-0.5 text-sm text-neutral-600">
-                    <li>1. Hold the phone at the child&apos;s eye level.</li>
-                    <li>
-                      2. Ask them to <strong>blink</strong>, or turn their head
-                      a little and back.
-                    </li>
-                    <li>
-                      3. Then <strong>look at the camera and keep still</strong>{' '}
-                      for a second
-                      {framesTaken > 0
-                        ? ` (${Math.min(framesTaken, VERIFY_FRAMES)} of ${VERIFY_FRAMES})`
-                        : ''}
-                      .
-                    </li>
-                  </ol>
+                  <p className="mt-0.5 text-sm text-gk-muted">
+                    Hold the phone at {selectedStudent.name}&apos;s eye level,
+                    about an arm&apos;s length away.
+                    {framesTaken > 0 &&
+                      ` Capturing ${Math.min(framesTaken, VERIFY_FRAMES)} of ${VERIFY_FRAMES}…`}
+                  </p>
                 </div>
-                <button
-                  onClick={switchToQRFallback}
-                  className="text-sm text-blue-600 hover:text-blue-800"
-                >
-                  Use QR Instead
-                </button>
               </div>
 
               <FaceScanner
@@ -649,175 +620,161 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
                 enabled={step === 'scanning'}
               />
 
-              <button
-                onClick={() => setStep('select_student')}
-                className="w-full px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-xl transition-colors"
-              >
-                Back to Student Selection
-              </button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={switchToQRFallback}
+                  className={secondaryBtn}
+                >
+                  <QrCode size={18} strokeWidth={1.75} aria-hidden="true" />
+                  Use the QR code instead
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep('select_student')}
+                  className={secondaryBtn}
+                >
+                  Choose another child
+                </button>
+              </div>
             </motion.div>
           )}
 
           {/* Step: Scanning (QR) */}
           {step === 'scanning' && method === 'qr' && (
-            <motion.div
-              key="scanning_qr"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-neutral-900">
-                  Scan QR Code
+            <motion.div key="scanning_qr" {...fade} className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-bold text-gk-ink">
+                  Scan the family&apos;s QR code
                 </h3>
-                <button
-                  onClick={() => {
-                    setMethod('face');
-                    setStep('select_student');
-                  }}
-                  className="text-sm text-purple-600 hover:text-purple-800"
-                >
-                  Use Face Scan &#8594;
-                </button>
+                {canUseFaceRecognition && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMethod('face');
+                      setStep('select_student');
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-gk-brand"
+                  >
+                    <ScanFace size={16} strokeWidth={2} aria-hidden="true" />
+                    Use face check
+                  </button>
+                )}
               </div>
 
-              <QRScanner
-                onScan={handleQRScan}
-                onError={err => {
-                  setError(err);
-                  setStep('error');
-                }}
-                width={Math.min(
-                  typeof window !== 'undefined' ? window.innerWidth - 48 : 400,
-                  400
-                )}
-                qrbox={Math.min(
-                  typeof window !== 'undefined' ? window.innerWidth - 96 : 250,
-                  250
-                )}
-                fps={10}
-              />
+              <div className="overflow-hidden rounded-2xl">
+                <QRScanner
+                  onScan={handleQRScan}
+                  onError={err => {
+                    setError(err);
+                    setStep('error');
+                  }}
+                  width={Math.min(
+                    typeof window !== 'undefined'
+                      ? window.innerWidth - 48
+                      : 400,
+                    400
+                  )}
+                  qrbox={Math.min(
+                    typeof window !== 'undefined'
+                      ? window.innerWidth - 96
+                      : 250,
+                    250
+                  )}
+                  fps={10}
+                />
+              </div>
 
               <button
+                type="button"
                 onClick={resetFlow}
-                className="w-full px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-xl transition-colors"
+                className={secondaryBtn}
               >
                 Cancel
               </button>
             </motion.div>
           )}
 
-          {/* Step: Verifying */}
-          {step === 'verifying' && (
+          {/* Step: Verifying / Processing */}
+          {(step === 'verifying' || step === 'processing') && (
             <motion.div
-              key="verifying"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center py-12"
+              key="working"
+              {...fade}
+              className="flex flex-col items-center py-12 text-center"
+              role="status"
+              aria-live="polite"
             >
-              <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-neutral-900 mb-2">
-                Verifying Face...
-              </h3>
-              <p className="text-neutral-600">
-                Checking against enrolled face data
+              <div className="mb-5 h-12 w-12 animate-spin rounded-full border-[3px] border-gk-brand-tint border-t-gk-brand" />
+              <p className="font-display text-lg font-bold text-gk-ink">
+                {step === 'verifying'
+                  ? 'Matching the face…'
+                  : 'Recording the visit…'}
               </p>
-              <p className="text-xs text-neutral-400 mt-2">
-                Server-side verification in progress
+              <p className="mt-1 text-sm text-gk-muted">
+                {step === 'verifying'
+                  ? 'Checked on our server, not on this phone.'
+                  : 'Saving the time and place.'}
               </p>
             </motion.div>
           )}
 
-          {/* Step: Result */}
+          {/* Step: Result (no match) */}
           {step === 'result' && verifyResult && selectedStudent && (
-            <motion.div
-              key="result"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <div className="text-center">
-                <div
-                  className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center mb-4 ${
-                    verifyResult.matched ? 'bg-green-100' : 'bg-red-100'
-                  }`}
-                >
-                  <span className="text-4xl">
-                    {verifyResult.matched ? '✔' : '✖'}
-                  </span>
-                </div>
-                <h3
-                  className={`text-xl font-bold mb-2 ${
-                    verifyResult.matched ? 'text-green-800' : 'text-red-800'
-                  }`}
-                >
-                  {verifyResult.matched
-                    ? 'Face Verified!'
-                    : 'Face Does Not Match'}
-                </h3>
-                <p className="text-neutral-600">
-                  {Math.round(verifyResult.confidence * 100)}% confidence
-                </p>
-                <span className="inline-block mt-2 px-3 py-1 bg-purple-100 text-purple-800 text-xs rounded-full">
-                  Server Verified
-                </span>
-              </div>
-
+            <motion.div key="result" {...fade} className="space-y-5">
               {verifyResult.matched ? (
-                <p className="text-center text-neutral-600">
-                  Recording the session…
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-center text-neutral-600">
-                    The captured face does not match the enrolled face for this
-                    student. Hold the phone at face height in good light and try
-                    again. If it keeps failing, the parent can redo face set-up
-                    on the student&apos;s card.
+                <div className="flex flex-col items-center py-8 text-center">
+                  <CircleCheck
+                    size={56}
+                    strokeWidth={1.75}
+                    className="text-gk-brand"
+                    aria-hidden="true"
+                  />
+                  <p className="mt-3 font-display text-lg font-bold">
+                    Face matched
                   </p>
-                  <div className="flex flex-col space-y-2">
+                  <p className="mt-1 text-sm text-gk-muted">
+                    Recording the visit…
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col items-center text-center">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gk-wait-bg">
+                      <CircleAlert
+                        size={30}
+                        strokeWidth={1.75}
+                        className="text-gk-wait-fg"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <p className="mt-3 font-display text-lg font-bold text-gk-ink">
+                      That didn&apos;t match {selectedStudent.name}
+                    </p>
+                    <p className="mt-1 max-w-sm text-sm text-gk-muted">
+                      Try again at eye level in good light, with the whole face
+                      in the oval. If it keeps failing, the parent can redo face
+                      set-up on {selectedStudent.name}&apos;s card.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
                     <button
+                      type="button"
                       onClick={() => setStep('scanning')}
-                      className="w-full px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-xl transition-colors"
+                      className={primaryBtn}
                     >
-                      Try Again
+                      Try again
                     </button>
                     <button
+                      type="button"
                       onClick={switchToQRFallback}
-                      className="w-full px-6 py-3 bg-blue-100 hover:bg-blue-200 text-blue-700 font-medium rounded-xl transition-colors"
+                      className={secondaryBtn}
                     >
-                      Use QR Code Instead
+                      <QrCode size={18} strokeWidth={1.75} aria-hidden="true" />
+                      Use the QR code instead
                     </button>
                   </div>
-                </div>
+                </>
               )}
-
-              <button
-                onClick={resetFlow}
-                className="w-full px-6 py-2 text-neutral-600 hover:text-neutral-800 text-sm"
-              >
-                Start Over
-              </button>
-            </motion.div>
-          )}
-
-          {/* Step: Processing */}
-          {step === 'processing' && (
-            <motion.div
-              key="processing"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center py-12"
-            >
-              <div className="w-16 h-16 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-neutral-900 mb-2">
-                Processing...
-              </h3>
-              <p className="text-neutral-600">Recording session</p>
             </motion.div>
           )}
 
@@ -825,62 +782,89 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
           {step === 'success' && (
             <motion.div
               key="success"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center py-12"
+              {...fade}
+              className="flex flex-col items-center py-10 text-center"
+              role="status"
+              aria-live="polite"
             >
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-                className="w-20 h-20 mx-auto bg-green-100 rounded-full flex items-center justify-center mb-4"
+              <motion.svg
+                width="88"
+                height="88"
+                viewBox="0 0 88 88"
+                aria-hidden="true"
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 18 }}
               >
-                <span className="text-5xl">&#10004;</span>
-              </motion.div>
-              <h3 className="text-2xl font-bold text-green-800 mb-2">
-                Success!
-              </h3>
-              <p className="text-neutral-600">{successMessage}</p>
+                <circle
+                  cx="44"
+                  cy="44"
+                  r="40"
+                  fill="#E7EFEA"
+                  stroke="#1E4D3B"
+                  strokeWidth="6"
+                />
+                <motion.path
+                  d="M28 45 L39 56 L61 33"
+                  fill="none"
+                  stroke="#1E4D3B"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  initial={{ pathLength: 0 }}
+                  animate={{ pathLength: 1 }}
+                  transition={{ duration: 0.35, delay: 0.15 }}
+                />
+              </motion.svg>
+              <p className="mt-4 font-display text-2xl font-bold text-gk-ink">
+                Visit recorded
+              </p>
+              <p className="mt-1 text-gk-muted">{successMessage}</p>
             </motion.div>
           )}
 
           {/* Step: Error */}
           {step === 'error' && (
-            <motion.div
-              key="error"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-6"
-            >
-              <div className="text-center">
-                <div className="w-16 h-16 mx-auto bg-red-100 rounded-full flex items-center justify-center mb-4">
-                  <span className="text-3xl">&#10006;</span>
-                </div>
-                <h3 className="text-xl font-bold text-red-800 mb-2">Error</h3>
-                <p className="text-red-600">{error}</p>
+            <motion.div key="error" {...fade} className="space-y-5">
+              <div className="flex flex-col items-center text-center">
+                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gk-err-bg">
+                  <CircleAlert
+                    size={30}
+                    strokeWidth={1.75}
+                    className="text-gk-err-fg"
+                    aria-hidden="true"
+                  />
+                </span>
+                <p className="mt-3 font-display text-lg font-bold text-gk-ink">
+                  That didn&apos;t go through
+                </p>
+                <p role="alert" className="mt-1 max-w-sm text-sm text-gk-muted">
+                  {error}
+                </p>
               </div>
-
-              <div className="flex flex-col space-y-3">
+              <div className="grid gap-2">
                 <button
+                  type="button"
                   onClick={() => {
                     setError(null);
                     setStep(method === 'face' ? 'scanning' : 'select_method');
                   }}
-                  className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors"
+                  className={primaryBtn}
                 >
-                  Try Again
+                  Try again
                 </button>
                 <button
+                  type="button"
                   onClick={switchToQRFallback}
-                  className="w-full px-6 py-3 bg-blue-100 hover:bg-blue-200 text-blue-700 font-medium rounded-xl transition-colors"
+                  className={secondaryBtn}
                 >
-                  Switch to QR Code
+                  <QrCode size={18} strokeWidth={1.75} aria-hidden="true" />
+                  Use the QR code instead
                 </button>
                 <button
+                  type="button"
                   onClick={resetFlow}
-                  className="text-sm text-neutral-500 hover:text-neutral-700"
+                  className="min-h-[44px] text-sm font-semibold text-gk-muted hover:text-gk-ink"
                 >
                   Cancel
                 </button>
@@ -888,22 +872,6 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
-
-      {/* Instructions */}
-      <div className="bg-primary-50 border border-primary-200 rounded-xl p-4">
-        <h4 className="font-semibold text-primary-800 mb-2">How it works:</h4>
-        <ul className="text-sm text-primary-700 space-y-1">
-          <li>
-            <strong>Face Scan:</strong> Select student, then verify their face
-            via camera
-          </li>
-          <li>
-            <strong>QR Code:</strong> Scan the parent's QR code (always
-            available as fallback)
-          </li>
-          <li>All face verification happens securely on our servers</li>
-        </ul>
       </div>
     </div>
   );
