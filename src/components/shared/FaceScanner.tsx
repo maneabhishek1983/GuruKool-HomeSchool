@@ -94,7 +94,25 @@ export function FaceScanner({
   const [currentDetection, setCurrentDetection] =
     useState<FaceDetectionResult | null>(null);
   const [statusMessage, setStatusMessage] = useState('Initializing...');
-  const [livenessSatisfied, setLivenessSatisfied] = useState(!livenessRequired);
+  const [, setLivenessState] = useState(!livenessRequired);
+
+  // The detection loop reads these through refs, so it always sees the
+  // latest values. (It used to capture them in a closure: an in-flight frame
+  // kept running the old loop with the old values, so a blink or a new
+  // capture step could be ignored and the scanner looked stuck.)
+  const livenessRef = useRef(!livenessRequired);
+  const setLivenessSatisfied = useCallback((value: boolean) => {
+    livenessRef.current = value;
+    setLivenessState(value);
+  }, []);
+  const onFaceDetectedRef = useRef(onFaceDetected);
+  onFaceDetectedRef.current = onFaceDetected;
+  const minQualityRef = useRef(minQualityScore);
+  minQualityRef.current = minQualityScore;
+  /** Each start of the loop gets a number; an older loop stops itself. */
+  const loopGenRef = useRef(0);
+  /** Frames in a row with no face; a moment's miss (turning the head) is fine. */
+  const missedFramesRef = useRef(0);
 
   // Memoize error handler to prevent infinite re-render loop.
   // Without this, a new function reference is created every render,
@@ -235,108 +253,129 @@ export function FaceScanner({
   }, []);
 
   // Detection loop
-  const runDetection = useCallback(async () => {
-    if (!videoRef.current || !canvasRef.current || !isReady || !enabled) {
-      return;
-    }
-
-    const now = Date.now();
-    // Throttle detection to every 200ms for performance
-    if (now - lastDetectionRef.current < 200) {
-      animationRef.current = requestAnimationFrame(runDetection);
-      return;
-    }
-    lastDetectionRef.current = now;
-
-    try {
-      const detection = await detectFace(videoRef.current);
-      setCurrentDetection(detection);
-
-      // Draw detection box
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
-      if (ctx && videoRef.current) {
-        // Only reassign canvas dimensions when they change.
-        // On iOS WebKit, each reassignment tears down and recreates the
-        // 2D context, causing a memory leak when done every 200ms.
-        const vw = videoRef.current.videoWidth;
-        const vh = videoRef.current.videoHeight;
-        if (canvasDimsRef.current.w !== vw || canvasDimsRef.current.h !== vh) {
-          canvas.width = vw;
-          canvas.height = vh;
-          canvasDimsRef.current = { w: vw, h: vh };
-        }
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        if (detection) {
-          const { boundingBox, qualityScore } = detection;
-          const quality = assessQuality(qualityScore, detection);
-
-          // Draw face box
-          ctx.strokeStyle =
-            quality.level === 'excellent' || quality.level === 'good'
-              ? '#22c55e'
-              : quality.level === 'fair'
-                ? '#eab308'
-                : '#ef4444';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(
-            boundingBox.x,
-            boundingBox.y,
-            boundingBox.width,
-            boundingBox.height
+  const runDetection = useCallback(
+    async (gen: number = ++loopGenRef.current) => {
+      if (gen !== loopGenRef.current) {
+        return; // a newer loop has taken over
+      }
+      if (!videoRef.current || !canvasRef.current || !isReady || !enabled) {
+        return;
+      }
+      const next = () => {
+        if (gen === loopGenRef.current) {
+          animationRef.current = requestAnimationFrame(
+            () => void runDetection(gen)
           );
+        }
+      };
 
-          // Liveness: feed eye landmarks to the blink detector.
-          if (livenessRequired && detection.landmarks) {
-            const positions = (detection.landmarks as { positions?: Point2D[] })
-              .positions;
-            const ear = positions ? dualEyeEAR(positions) : null;
-            if (blinkDetectorRef.current.push(ear)) {
-              setLivenessSatisfied(true);
+      const now = Date.now();
+      // Throttle detection to every 200ms for performance
+      if (now - lastDetectionRef.current < 200) {
+        next();
+        return;
+      }
+      lastDetectionRef.current = now;
+
+      try {
+        const detection = await detectFace(videoRef.current);
+        setCurrentDetection(detection);
+
+        // Draw detection box
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d');
+        if (ctx && videoRef.current) {
+          // Only reassign canvas dimensions when they change.
+          // On iOS WebKit, each reassignment tears down and recreates the
+          // 2D context, causing a memory leak when done every 200ms.
+          const vw = videoRef.current.videoWidth;
+          const vh = videoRef.current.videoHeight;
+          if (
+            canvasDimsRef.current.w !== vw ||
+            canvasDimsRef.current.h !== vh
+          ) {
+            canvas.width = vw;
+            canvas.height = vh;
+            canvasDimsRef.current = { w: vw, h: vh };
+          }
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          if (detection) {
+            const { boundingBox, qualityScore } = detection;
+            const quality = assessQuality(qualityScore, detection);
+
+            // Draw face box
+            ctx.strokeStyle =
+              quality.level === 'excellent' || quality.level === 'good'
+                ? '#22c55e'
+                : quality.level === 'fair'
+                  ? '#eab308'
+                  : '#ef4444';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(
+              boundingBox.x,
+              boundingBox.y,
+              boundingBox.width,
+              boundingBox.height
+            );
+
+            // Liveness: feed eye landmarks to the blink detector.
+            if (livenessRequired && detection.landmarks) {
+              const positions = (
+                detection.landmarks as { positions?: Point2D[] }
+              ).positions;
+              const ear = positions ? dualEyeEAR(positions) : null;
+              if (blinkDetectorRef.current.push(ear)) {
+                setLivenessSatisfied(true);
+              }
+            }
+
+            missedFramesRef.current = 0;
+
+            // Update status — liveness instructions take priority over quality hints.
+            if (livenessRequired && !livenessRef.current) {
+              setStatusMessage('Blink slowly to confirm liveness');
+            } else {
+              setStatusMessage(quality.message);
+            }
+
+            // Callback only when quality is sufficient AND liveness was satisfied.
+            if (
+              qualityScore >= minQualityRef.current &&
+              (livenessRef.current || !livenessRequired)
+            ) {
+              onFaceDetectedRef.current(detection);
+            }
+          } else {
+            setStatusMessage('No face detected. Please face the camera.');
+            // Face gone for over a second → require a fresh blink, so a blink
+            // by one person cannot vouch for whoever appears next. A frame or
+            // two lost while the head turns does not count.
+            missedFramesRef.current += 1;
+            if (livenessRequired) {
+              blinkDetectorRef.current.push(null);
+              if (missedFramesRef.current >= 6 && livenessRef.current) {
+                setLivenessSatisfied(false);
+              }
             }
           }
-
-          // Update status — liveness instructions take priority over quality hints.
-          if (livenessRequired && !livenessSatisfied) {
-            setStatusMessage('Blink slowly to confirm liveness');
-          } else {
-            setStatusMessage(quality.message);
-          }
-
-          // Callback only when quality is sufficient AND liveness was satisfied.
-          if (
-            qualityScore >= minQualityScore &&
-            (livenessSatisfied || !livenessRequired)
-          ) {
-            onFaceDetected(detection);
-          }
-        } else {
-          setStatusMessage('No face detected. Please face the camera.');
-          // Lost face → reset blink state, and require a fresh blink, so a
-          // blink by one person cannot vouch for whoever appears next.
-          if (livenessRequired) {
-            blinkDetectorRef.current.push(null);
-            setLivenessSatisfied(false);
-          }
         }
+      } catch (err) {
+        console.error('[FaceScanner] Detection error:', err);
       }
-    } catch (err) {
-      console.error('[FaceScanner] Detection error:', err);
-    }
 
-    // Continue loop
-    animationRef.current = requestAnimationFrame(runDetection);
-  }, [
-    isReady,
-    enabled,
-    detectFace,
-    assessQuality,
-    minQualityScore,
-    onFaceDetected,
-    livenessRequired,
-    livenessSatisfied,
-  ]);
+      // Continue loop
+      next();
+    },
+    [
+      isReady,
+      enabled,
+      detectFace,
+      assessQuality,
+      livenessRequired,
+      setLivenessSatisfied,
+    ]
+  );
 
   // Initialize: load models first, then start camera.
   // Uses cancellation flag to prevent starting camera if component
@@ -371,6 +410,7 @@ export function FaceScanner({
     }
 
     return () => {
+      loopGenRef.current += 1; // stop any frame still in flight
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }
@@ -384,6 +424,7 @@ export function FaceScanner({
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         // Pause detection loop when backgrounded (saves battery)
+        loopGenRef.current += 1;
         if (animationRef.current) {
           cancelAnimationFrame(animationRef.current);
           animationRef.current = null;

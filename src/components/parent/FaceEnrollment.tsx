@@ -30,8 +30,8 @@ interface FaceEnrollmentProps {
 const FRONT_SAMPLES = 3;
 const MIN_GAP_MS = 500;
 /** Head counts as facing the camera within this yaw, turned beyond TURNED. */
-const FACING = 0.08;
-const TURNED = 0.15;
+const FACING = 0.1;
+const TURNED = 0.12;
 /** Same-face limits on the client; the server checks again. */
 const MAX_FRONT_DISTANCE = 0.35;
 const MAX_VIEW_DISTANCE = 0.5;
@@ -364,7 +364,10 @@ export function FaceEnrollment({
                 Position Face in Frame
               </h2>
               <p className="text-neutral-600 text-sm">
-                Blink once when asked, then: {POSE_PROMPT[pose]}.
+                Step {pose === 'front' ? 1 : pose === 'side' ? 2 : 3} of 3:{' '}
+                <strong>{POSE_PROMPT[pose]}</strong>
+                <br />
+                If the camera says &quot;Blink slowly&quot;, blink once first.
               </p>
             </div>
 
