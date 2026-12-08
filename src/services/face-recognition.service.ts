@@ -263,7 +263,8 @@ export class FaceRecognitionService {
     if (!detection) {
       return {
         level: 'poor',
-        message: 'No face detected. Please face the camera.',
+        message:
+          'No face found yet. Hold the phone about an arm’s length away so the whole head and chin fit in the oval, in good light.',
         canEnroll: false,
       };
     }

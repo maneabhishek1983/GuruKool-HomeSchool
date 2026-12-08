@@ -468,8 +468,22 @@ export function FaceScanner({
 
             missedFramesRef.current = 0;
 
-            // Update status — liveness instructions take priority over quality hints.
-            if (livenessRequired && !livenessRef.current) {
+            // Distance hint: how much of the picture's width the face takes.
+            const frameWidth = videoRef.current?.videoWidth || 0;
+            const faceShare = frameWidth
+              ? detection.boundingBox.width / frameWidth
+              : 0.4;
+            const distanceHint =
+              faceShare > 0.6
+                ? 'Too close – move the phone back a little'
+                : faceShare < 0.2
+                  ? 'Too far – move the phone a little closer'
+                  : null;
+
+            // Update status — distance first, then liveness, then quality.
+            if (distanceHint) {
+              setStatusMessage(distanceHint);
+            } else if (livenessRequired && !livenessRef.current) {
               setStatusMessage('Blink, or turn your head a little and back');
             } else {
               setStatusMessage(quality.message);
@@ -483,7 +497,13 @@ export function FaceScanner({
               onFaceDetectedRef.current(detection);
             }
           } else {
-            setStatusMessage('No face detected. Please face the camera.');
+            // A face very close to the lens (head or chin cut off) is the
+            // usual reason no face is found while one is plainly on screen.
+            setStatusMessage(
+              missedFramesRef.current < 10
+                ? 'Looking for a face…'
+                : 'Can’t find a face – hold the phone further away so the whole head fits in the oval'
+            );
             // Face gone for over a second → require a fresh blink, so a blink
             // by one person cannot vouch for whoever appears next. A frame or
             // two lost while the head turns does not count.
@@ -704,7 +724,9 @@ export function FaceScanner({
         {/* Scan Guide Overlay */}
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-48 h-64 border-2 border-dashed border-white/50 rounded-full" />
+            {/* Sized so a head inside it is far enough from the lens for
+                the face detector (it misses faces that fill the frame). */}
+            <div className="h-[58%] w-[46%] border-2 border-dashed border-white/50 rounded-full" />
           </div>
         </div>
 
