@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { withRedisRateLimit } from '@/lib/rate-limit-redis';
 import { requireParentOrAdmin } from '@/lib/auth-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase';
-import { encryptFaceDescriptor } from '@/lib/face-encryption';
+import { encryptFaceDescriptorSet } from '@/lib/face-encryption';
 import {
   validateDescriptor,
+  enrolmentViewsAgree,
   CURRENT_DESCRIPTOR_VERSION,
 } from '@/lib/face-matching';
 import type { FaceEnrollResponse } from '@/types';
@@ -50,6 +51,17 @@ const faceEnrollSchema = z.object({
     .array(z.number())
     .length(128, 'Descriptor must have exactly 128 elements'),
   qualityScore: z.number().min(0).max(1),
+  /**
+   * The same face turned to each side, captured during guided set-up.
+   * Checked to be the same face as the front view, then discarded: only the
+   * front template is stored and matched. The server cannot prove these
+   * came from a live, turning head – they are a capture-quality step, not
+   * a liveness control.
+   */
+  views: z
+    .array(z.array(z.number()).length(128))
+    .min(2, 'Capture the face turned to each side')
+    .max(4),
   /**
    * The parent's explicit consent. A child's face template is special
    * category data under UK GDPR, so enrolment is refused without it and the
@@ -120,6 +132,7 @@ export const POST = withRedisRateLimit({
         metadata,
         consent,
         samples,
+        views,
       } = validation.data;
 
       // Additional descriptor validation
@@ -167,7 +180,24 @@ export const POST = withRedisRateLimit({
       }
 
       // Encrypt the face descriptor
-      const encryptedDescriptor = await encryptFaceDescriptor(descriptor);
+      if (
+        !views.every(v => validateDescriptor(v).valid) ||
+        !enrolmentViewsAgree(descriptor, views)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'The captures are not all the same face',
+            message:
+              'The captures are not all the same face. Make sure only the child is in view and try again.',
+          },
+          { status: 400 }
+        );
+      }
+
+      // Only the front template is kept: matching against turned views
+      // would let more faces through at the same threshold.
+      const encryptedDescriptor = await encryptFaceDescriptorSet([descriptor]);
 
       // Prepare enrollment metadata
       const enrollmentMetadata = {
@@ -177,6 +207,7 @@ export const POST = withRedisRateLimit({
         angle: metadata?.angle,
         capturedAt: new Date().toISOString(),
         samples: samples ?? 1,
+        views: views.length,
         consent: {
           givenBy: user.id,
           givenByRole: user.role,

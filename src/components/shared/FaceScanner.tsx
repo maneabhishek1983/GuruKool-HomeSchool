@@ -313,9 +313,11 @@ export function FaceScanner({
           }
         } else {
           setStatusMessage('No face detected. Please face the camera.');
-          // Lost face → reset blink state so we don't accept stale blinks.
+          // Lost face → reset blink state, and require a fresh blink, so a
+          // blink by one person cannot vouch for whoever appears next.
           if (livenessRequired) {
             blinkDetectorRef.current.push(null);
+            setLivenessSatisfied(false);
           }
         }
       }

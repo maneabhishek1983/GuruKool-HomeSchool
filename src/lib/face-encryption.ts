@@ -228,3 +228,82 @@ export function getEncryptionMetadata(): {
     authTagLength: AUTH_TAG_LENGTH,
   };
 }
+
+/** Most templates kept for one child: the front view plus turned views. */
+export const MAX_DESCRIPTORS_PER_SET = 5;
+
+/**
+ * Encrypt several descriptors of one face (front and turned views) as one
+ * record. Each must be a valid 128-float descriptor.
+ */
+export async function encryptFaceDescriptorSet(
+  descriptors: number[][]
+): Promise<Buffer> {
+  if (
+    !Array.isArray(descriptors) ||
+    descriptors.length < 1 ||
+    descriptors.length > MAX_DESCRIPTORS_PER_SET
+  ) {
+    throw new Error(
+      `A descriptor set must hold 1 to ${MAX_DESCRIPTORS_PER_SET} descriptors`
+    );
+  }
+  descriptors.forEach((descriptor, n) => {
+    if (!Array.isArray(descriptor) || descriptor.length !== 128) {
+      throw new Error(`Descriptor ${n} must have exactly 128 elements`);
+    }
+    descriptor.forEach((value, i) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new Error(`Invalid value at descriptor ${n}, index ${i}`);
+      }
+    });
+  });
+
+  const plain = Buffer.from(new Float32Array(descriptors.flat()).buffer);
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv(ALGORITHM, getEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([iv, encrypted, cipher.getAuthTag()]);
+}
+
+/**
+ * Decrypt a stored record into its descriptors. Reads both a single
+ * descriptor (older enrolments) and a set.
+ */
+export async function decryptFaceDescriptorSet(
+  encryptedData: Buffer
+): Promise<number[][]> {
+  if (!Buffer.isBuffer(encryptedData)) {
+    throw new Error('Encrypted data must be a Buffer');
+  }
+  if (encryptedData.length < IV_LENGTH + 4 + AUTH_TAG_LENGTH) {
+    throw new Error('Encrypted data is too short');
+  }
+  const iv = encryptedData.subarray(0, IV_LENGTH);
+  const authTag = encryptedData.subarray(-AUTH_TAG_LENGTH);
+  const ciphertext = encryptedData.subarray(IV_LENGTH, -AUTH_TAG_LENGTH);
+  const decipher = crypto.createDecipheriv(ALGORITHM, getEncryptionKey(), iv);
+  decipher.setAuthTag(authTag);
+
+  let decrypted: Buffer;
+  try {
+    decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  } catch {
+    throw new Error('Decryption failed: authentication tag mismatch');
+  }
+
+  const count = decrypted.length / 512;
+  if (
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > MAX_DESCRIPTORS_PER_SET
+  ) {
+    throw new Error(`Unexpected decrypted size: ${decrypted.length} bytes`);
+  }
+  const floats = Array.from(
+    new Float32Array(decrypted.buffer, decrypted.byteOffset, count * 128)
+  );
+  return Array.from({ length: count }, (_, n) =>
+    floats.slice(n * 128, (n + 1) * 128)
+  );
+}

@@ -14,6 +14,7 @@ import React, { useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '@/lib/api-client';
 import { FACE_CONSENT_VERSION } from '@/lib/face-consent';
+import { estimateYaw } from '@/lib/face-liveness';
 import { FaceScanner } from '@/components/shared/FaceScanner';
 import type { FaceDetectionResult } from '@/types';
 
@@ -25,9 +26,23 @@ interface FaceEnrollmentProps {
   onSkip?: () => void;
 }
 
-/** Captures averaged into one template: steadier matching than a single frame. */
-const SAMPLES_NEEDED = 3;
+/** Front-facing captures averaged into the main template. */
+const FRONT_SAMPLES = 3;
 const MIN_GAP_MS = 500;
+/** Head counts as facing the camera within this yaw, turned beyond TURNED. */
+const FACING = 0.08;
+const TURNED = 0.15;
+/** Same-face limits on the client; the server checks again. */
+const MAX_FRONT_DISTANCE = 0.35;
+const MAX_VIEW_DISTANCE = 0.5;
+
+type Pose = 'front' | 'side' | 'other_side';
+
+const POSE_PROMPT: Record<Pose, string> = {
+  front: 'Look straight at the camera and hold still',
+  side: 'Now turn your head slowly to one side',
+  other_side: 'And slowly to the other side',
+};
 
 function averageDescriptors(samples: number[][]): number[] {
   const first = samples[0] ?? [];
@@ -36,16 +51,13 @@ function averageDescriptors(samples: number[][]): number[] {
   );
 }
 
-const MAX_SAMPLE_DISTANCE = 0.35;
-
 function distance(a: number[], b: number[]): number {
   return Math.sqrt(a.reduce((sum, v, i) => sum + (v - (b[i] ?? 0)) ** 2, 0));
 }
 
-function samplesAgree(samples: number[][]): boolean {
-  return samples.every((a, i) =>
-    samples.slice(i + 1).every(b => distance(a, b) <= MAX_SAMPLE_DISTANCE)
-  );
+function yawOf(result: FaceDetectionResult): number | null {
+  const positions = result.landmarks?.positions;
+  return positions ? estimateYaw(positions) : null;
 }
 
 type Step = 'consent' | 'capture' | 'confirm' | 'saving' | 'success' | 'error';
@@ -67,46 +79,105 @@ export function FaceEnrollment({
   const [error, setError] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(true);
   const [consentGiven, setConsentGiven] = useState(false);
-  const [samplesTaken, setSamplesTaken] = useState(0);
-  const samplesRef = useRef<FaceDetectionResult[]>([]);
+  const [pose, setPose] = useState<Pose>('front');
+  const [views, setViews] = useState<number[][]>([]);
+  const frontRef = useRef<FaceDetectionResult[]>([]);
+  const frontTemplate = useRef<number[] | null>(null);
+  const firstSide = useRef<{ yaw: number; descriptor: number[] } | null>(null);
   const lastSampleAt = useRef(0);
 
-  // Take several good captures a moment apart and average them.
+  const restart = useCallback((message: string | null) => {
+    frontRef.current = [];
+    frontTemplate.current = null;
+    firstSide.current = null;
+    setViews([]);
+    setPose('front');
+    setError(message);
+  }, []);
+
+  /**
+   * Guided capture after the scanner's blink check: two captures facing the
+   * camera, then the head turned to one side and to the other. A turning
+   * head shows a real person rather than a photo held up, and every view
+   * must be the same face.
+   */
   const handleFaceDetected = useCallback(
     (result: FaceDetectionResult) => {
-      if (!isCapturing || result.qualityScore < 0.7) {
+      if (!isCapturing) {
         return;
       }
       const now = Date.now();
       if (now - lastSampleAt.current < MIN_GAP_MS) {
         return;
       }
-      lastSampleAt.current = now;
-      samplesRef.current = [...samplesRef.current, result];
-      setSamplesTaken(samplesRef.current.length);
-      if (samplesRef.current.length >= SAMPLES_NEEDED) {
-        const samples = samplesRef.current;
-        // All captures must be the same face, or the template would blend
-        // two people (a sibling walking past, say). Start again if not.
-        if (!samplesAgree(samples.map(s => s.descriptor))) {
-          samplesRef.current = [];
-          setSamplesTaken(0);
-          setError(
+      const yaw = yawOf(result);
+      if (yaw === null) {
+        return;
+      }
+
+      if (pose === 'front') {
+        if (Math.abs(yaw) > FACING || result.qualityScore < 0.7) {
+          return;
+        }
+        lastSampleAt.current = now;
+        frontRef.current = [...frontRef.current, result];
+        if (frontRef.current.length < FRONT_SAMPLES) {
+          return;
+        }
+        const descriptors = frontRef.current.map(r => r.descriptor);
+        const frontAgrees = descriptors.every((a, n) =>
+          descriptors
+            .slice(n + 1)
+            .every(b => distance(a, b) <= MAX_FRONT_DISTANCE)
+        );
+        if (!frontAgrees) {
+          restart(
             'The captures did not match each other. Make sure only the child is in view, then hold still.'
           );
           return;
         }
+        frontTemplate.current = averageDescriptors(descriptors);
         setError(null);
-        setIsCapturing(false);
-        setCapturedFace({
-          ...result,
-          descriptor: averageDescriptors(samples.map(s => s.descriptor)),
-          qualityScore: Math.min(...samples.map(s => s.qualityScore)),
-        });
-        setStep('confirm');
+        setPose('side');
+        return;
       }
+
+      const front = frontTemplate.current;
+      if (!front || Math.abs(yaw) < TURNED) {
+        return;
+      }
+      if (distance(front, result.descriptor) > MAX_VIEW_DISTANCE) {
+        restart(
+          'That did not look like the same face. Make sure only the child is in view and start again.'
+        );
+        return;
+      }
+
+      if (pose === 'side') {
+        lastSampleAt.current = now;
+        firstSide.current = { yaw, descriptor: result.descriptor };
+        setViews([result.descriptor]);
+        setPose('other_side');
+        return;
+      }
+
+      // Other side: the head must have turned the opposite way.
+      const first = firstSide.current;
+      if (!first || Math.sign(yaw) === Math.sign(first.yaw)) {
+        return;
+      }
+      lastSampleAt.current = now;
+      const allViews = [first.descriptor, result.descriptor];
+      setViews(allViews);
+      setIsCapturing(false);
+      setCapturedFace({
+        ...result,
+        descriptor: front,
+        qualityScore: Math.min(...frontRef.current.map(r => r.qualityScore)),
+      });
+      setStep('confirm');
     },
-    [isCapturing]
+    [isCapturing, pose, restart]
   );
 
   // Handle capture error
@@ -120,10 +191,8 @@ export function FaceEnrollment({
   // Retry capture
   const handleRetry = useCallback(() => {
     setCapturedFace(null);
-    samplesRef.current = [];
-    setSamplesTaken(0);
+    restart(null);
     setIsCapturing(true);
-    setError(null);
     setStep('capture');
   }, []);
 
@@ -147,7 +216,8 @@ export function FaceEnrollment({
           descriptor: capturedFace.descriptor,
           qualityScore: capturedFace.qualityScore,
           consent: { given: true, version: FACE_CONSENT_VERSION },
-          samples: SAMPLES_NEEDED,
+          samples: FRONT_SAMPLES,
+          views,
           metadata: {
             device: navigator.userAgent,
             browser: getBrowserName(),
@@ -294,8 +364,7 @@ export function FaceEnrollment({
                 Position Face in Frame
               </h2>
               <p className="text-neutral-600 text-sm">
-                Look directly at the camera with good lighting and hold still.
-                Captured {samplesTaken} of {SAMPLES_NEEDED}.
+                Blink once when asked, then: {POSE_PROMPT[pose]}.
               </p>
             </div>
 
@@ -309,7 +378,8 @@ export function FaceEnrollment({
               mode="enroll"
               onFaceDetected={handleFaceDetected}
               onError={handleCaptureError}
-              minQualityScore={0.7}
+              minQualityScore={0.6}
+              requireLiveness
               enabled={isCapturing}
             />
 
