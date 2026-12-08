@@ -3,7 +3,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from './supabase';
 import { installApiAuthInterceptor } from './api-client';
-import type { User as SupabaseUser } from '@supabase/supabase-js';
+import type {
+  AuthChangeEvent,
+  Session,
+  User as SupabaseUser,
+} from '@supabase/supabase-js';
 
 // Installed at module load, before any component effect can call the API.
 installApiAuthInterceptor();
@@ -175,16 +179,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Listen for auth changes
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event: any, session: any) => {
-      if (event === 'SIGNED_IN' && session?.user) {
-        const userProfile = await fetchUserProfile(session.user);
-        if (userProfile) {
-          setUser(userProfile);
+    } = supabase.auth.onAuthStateChange(
+      (event: AuthChangeEvent, session: Session | null) => {
+        // Supabase runs this callback while holding its auth lock. Any Supabase
+        // call awaited here waits for that same lock, so every later query on
+        // the page hangs for good. It fires whenever the tab becomes visible
+        // again (switching apps on a phone, for example), so defer the work.
+        if (event === 'SIGNED_OUT') {
+          setUser(null);
+          return;
         }
-      } else if (event === 'SIGNED_OUT') {
-        setUser(null);
+        if (
+          (event === 'SIGNED_IN' || event === 'USER_UPDATED') &&
+          session?.user
+        ) {
+          const authUser = session.user;
+          setTimeout(() => {
+            void fetchUserProfile(authUser).then(userProfile => {
+              if (userProfile) {
+                setUser(userProfile);
+              }
+            });
+          }, 0);
+        }
       }
-    });
+    );
 
     return () => {
       subscription.unsubscribe();
