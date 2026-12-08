@@ -83,7 +83,9 @@ export default function HomeLocationSetting({
     navigator.geolocation.getCurrentPosition(
       async position => {
         try {
-          if (position.coords.accuracy > 100) {
+          // Computers locate by Wi-Fi to within a couple of hundred metres;
+          // a phone at the lesson spot is far more exact.
+          if (position.coords.accuracy > 200) {
             setError(
               `The location reading was too vague (within ${Math.round(position.coords.accuracy)} m). Try again by a window or outside.`
             );
@@ -93,9 +95,16 @@ export default function HomeLocationSetting({
             {
               home_latitude: position.coords.latitude,
               home_longitude: position.coords.longitude,
-              geofence_radius_meters: radius,
+              // A vague reading widens the circle so the teacher is not
+              // wrongly turned away.
+              geofence_radius_meters: Math.max(
+                radius,
+                Math.min(200, Math.round(position.coords.accuracy))
+              ),
             },
-            'Home location saved from where you are now.'
+            position.coords.accuracy > 60
+              ? `Home location saved (accurate to about ${Math.round(position.coords.accuracy)} m). For a more exact spot, save it again from a phone where lessons happen.`
+              : 'Home location saved from where you are now.'
           );
           setIsSet(true);
         } catch (err) {

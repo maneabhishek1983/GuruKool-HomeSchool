@@ -58,10 +58,7 @@ const faceEnrollSchema = z.object({
    * came from a live, turning head – they are a capture-quality step, not
    * a liveness control.
    */
-  views: z
-    .array(z.array(z.number()).length(128))
-    .min(2, 'Capture the face turned to each side')
-    .max(4),
+  views: z.array(z.array(z.number()).length(128)).max(4).default([]),
   /**
    * The parent's explicit consent. A child's face template is special
    * category data under UK GDPR, so enrolment is refused without it and the
