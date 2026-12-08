@@ -2,7 +2,11 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from './supabase';
+import { installApiAuthInterceptor } from './api-client';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+
+// Installed at module load, before any component effect can call the API.
+installApiAuthInterceptor();
 
 export interface User {
   id: string;
@@ -53,7 +57,13 @@ interface AuthContextType {
     password: string,
     name: string,
     role: User['role']
-  ) => Promise<{ success: boolean; user?: User; error?: string }>;
+  ) => Promise<{
+    success: boolean;
+    user?: User;
+    error?: string;
+    /** True when the account exists but the email must be confirmed first. */
+    needsEmailConfirmation?: boolean;
+  }>;
   createUser: (
     userData: Omit<User, 'id' | 'createdAt' | 'lastActive'>
   ) => Promise<{ success: boolean; user?: User; error?: string }>;
@@ -186,8 +196,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string,
     name: string,
     role: User['role']
-  ): Promise<{ success: boolean; user?: User; error?: string }> => {
+  ): Promise<{
+    success: boolean;
+    user?: User;
+    error?: string;
+    needsEmailConfirmation?: boolean;
+  }> => {
     try {
+      // Public sign-up may only create parent or teacher accounts.
+      // The database enforces the same rule (migration 022).
+      if (role !== 'parent' && role !== 'teacher') {
+        return {
+          success: false,
+          error: 'This account type cannot be created from sign-up.',
+        };
+      }
+
       // Sign up with Supabase Auth
       const { data: authData, error: signUpError } = await supabase.auth.signUp(
         {
@@ -211,59 +235,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Create user profile in database
-      const { data: profileData, error: profileError } = await supabase
-        .from('users')
-        .insert([
-          {
-            id: authData.user.id,
-            email,
-            name,
-            role,
-            preferences: defaultPreferences,
-            created_at: new Date().toISOString(),
-            last_active: new Date().toISOString(),
-          },
-        ])
-        .select()
-        .single();
+      // No `.select()` here: when email confirmation is switched on there is
+      // no session yet, and reading the row back would be refused by RLS.
+      const createdAt = new Date();
+      const { error: profileError } = await supabase.from('users').insert([
+        {
+          id: authData.user.id,
+          email,
+          name,
+          role,
+          preferences: defaultPreferences,
+          created_at: createdAt.toISOString(),
+          last_active: createdAt.toISOString(),
+        },
+      ]);
 
       if (profileError) {
         console.error('Error creating user profile:', profileError);
         return {
           success: false,
-          error: 'Failed to create user profile.',
+          error:
+            'Could not finish creating the account. If you already have one, sign in instead.',
         };
       }
 
-      // If teacher role, also create a teachers table record
-      // This allows the teacher to appear in the teacher dashboard and be assignable
-      if (role === 'teacher') {
-        const { error: teacherError } = await supabase.from('teachers').insert([
-          {
-            user_id: authData.user.id,
-            name,
-            email,
-            // parent_id is null for self-registered teachers
-            // They can be linked to a parent later if needed
-          },
-        ]);
-
-        if (teacherError) {
-          // Log but don't fail signup - teacher can still use the app
-          // Parent can create a linked teacher profile later if needed
-          console.warn('Could not create teacher profile:', teacherError);
-        }
-      }
+      // A teacher's profile is created by the parent who adds them. It is
+      // linked to this account on the server, by email, the first time the
+      // teacher opens their dashboard.
 
       const newUser: User = {
-        id: profileData.id,
-        name: profileData.name,
-        role: profileData.role as User['role'],
-        email: profileData.email,
-        preferences: profileData.preferences || defaultPreferences,
-        createdAt: new Date(profileData.created_at),
-        lastActive: new Date(profileData.last_active),
+        id: authData.user.id,
+        name,
+        role,
+        email,
+        preferences: defaultPreferences,
+        createdAt,
+        lastActive: createdAt,
       };
+
+      if (!authData.session) {
+        // Email confirmation is switched on: there is no session until the
+        // address is confirmed, so do not treat the user as signed in.
+        return { success: true, user: newUser, needsEmailConfirmation: true };
+      }
 
       setUser(newUser);
       return { success: true, user: newUser };
@@ -281,17 +295,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string
   ): Promise<{ success: boolean; user?: User; error?: string }> => {
     try {
-      console.log('Attempting login for:', email);
-
-      // Sign in with Supabase Auth
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
-      });
-
-      console.log('Supabase auth response:', {
-        hasUser: !!data?.user,
-        error: error?.message,
       });
 
       if (error) {
@@ -311,7 +317,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       // Fetch user profile
-      console.log('Fetching user profile for ID:', data.user.id);
       const userProfile = await fetchUserProfile(data.user);
 
       if (!userProfile) {
@@ -322,8 +327,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      console.log('User profile loaded:', userProfile.role);
-
       // Update last active
       await supabase
         .from('users')
@@ -331,40 +334,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq('id', data.user.id);
 
       // Ensure teacher has a teachers table record (for self-registered teachers)
-      if (userProfile.role === 'teacher') {
-        const { data: existingTeacher, error: checkError } = await supabase
-          .from('teachers')
-          .select('id')
-          .eq('user_id', data.user.id)
-          .maybeSingle();
-
-        console.log('Teacher record check:', {
-          userId: data.user.id,
-          existingTeacher,
-          checkError: checkError?.message,
-        });
-
-        if (!existingTeacher) {
-          // Create teachers record for this user
-          const { data: newTeacher, error: insertError } = await supabase
-            .from('teachers')
-            .insert([
-              {
-                user_id: data.user.id,
-                name: userProfile.name,
-                email: userProfile.email,
-              },
-            ])
-            .select()
-            .single();
-
-          console.log('Teacher record creation:', {
-            newTeacher,
-            insertError: insertError?.message,
-          });
-        }
-      }
-
       setUser(userProfile);
       setAuthMethod('traditional');
       return { success: true, user: userProfile };

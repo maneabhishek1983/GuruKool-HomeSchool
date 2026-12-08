@@ -11,6 +11,12 @@ import {
 } from '@/lib/face-matching';
 import { logFaceVerificationAttempt } from '@/services/face-audit.service';
 import { getClientIP, getDeviceInfo } from '@/lib/api-security';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  getStudentRecord,
+  getTeacherForStudent,
+  getTeacherRecordsForUser,
+} from '@/lib/teacher-context';
 import { verifyChallengeToken } from '@/lib/webauthn-challenge-token';
 import type { FaceVerifyResponse } from '@/types';
 
@@ -87,7 +93,7 @@ export const POST = withRedisRateLimit({
     max: 10,
     windowMs: 60 * 1000, // 1 minute
   })(
-    requireTeacherOrAdmin(async (request, { user, supabase }) => {
+    requireTeacherOrAdmin(async (request, { user, authUser }) => {
       const adminClient = getSupabaseAdmin();
       const ipAddress = getClientIP(request);
       const deviceInfo = getDeviceInfo(request);
@@ -172,14 +178,27 @@ export const POST = withRedisRateLimit({
           );
         }
 
-        // Get teacher record for this user
-        const { data: teacher, error: teacherError } = await supabase
-          .from('teachers')
-          .select('id')
-          .eq('user_id', user.id)
-          .single();
+        // Resolve which of this user's teacher profiles applies to the
+        // student (a teacher working for two families has two profiles).
+        const teacherRecords = await getTeacherRecordsForUser(
+          adminClient as unknown as SupabaseClient,
+          authUser
+        );
+        const studentRecord = await getStudentRecord(
+          adminClient as unknown as SupabaseClient,
+          studentId
+        );
+        const assignedTeacher = studentRecord
+          ? await getTeacherForStudent(
+              adminClient as unknown as SupabaseClient,
+              teacherRecords,
+              studentRecord,
+              user.id
+            )
+          : null;
+        const teacher = assignedTeacher ?? teacherRecords[0];
 
-        if (teacherError || !teacher) {
+        if (!teacher) {
           return NextResponse.json(
             {
               success: false,
@@ -192,7 +211,7 @@ export const POST = withRedisRateLimit({
           );
         }
 
-        teacherId = String((teacher as { id: string }).id);
+        teacherId = teacher.id;
 
         // Verify teacher is assigned to this student
         // Check both assignment methods for compatibility:
@@ -241,6 +260,7 @@ export const POST = withRedisRateLimit({
         const assignedTeachers = (student as { assigned_teachers?: string[] })
           .assigned_teachers;
         const isAssigned =
+          assignedTeacher !== null ||
           assignment !== null ||
           (Array.isArray(assignedTeachers) &&
             assignedTeachers.includes(teacherId));

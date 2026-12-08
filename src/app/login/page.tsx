@@ -223,7 +223,13 @@ function LoginForm() {
     try {
       if (isSignup) {
         const result = await signup(email, password, name, role);
-        if (result.success) {
+        if (result.success && result.needsEmailConfirmation) {
+          setSuccess(
+            'Account opened. Check your email to confirm your address, then sign in.'
+          );
+          setIsSignup(false);
+          setPassword('');
+        } else if (result.success) {
           setSuccess('Account opened. Redirecting…');
           setTimeout(() => router.push(routeFor(result.user?.role)), 1400);
         } else {
@@ -252,8 +258,6 @@ function LoginForm() {
   }> = [
     { id: 'parent', label: 'Parent', badge: 'hearth', no: '№ 01' },
     { id: 'teacher', label: 'Teacher', badge: 'lantern', no: '№ 02' },
-    { id: 'student', label: 'Student', badge: 'compass', no: '№ 03' },
-    { id: 'admin', label: 'Administrator', badge: 'key', no: '№ 04' },
   ];
 
   return (

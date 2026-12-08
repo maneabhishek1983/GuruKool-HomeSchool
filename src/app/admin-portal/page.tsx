@@ -1,28 +1,21 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuthContext } from '@/lib/authContext';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 
 export default function AdminPortalPage() {
-  const { login, getAllUsers, createUser } = useAuthContext();
+  const { login } = useAuthContext();
   const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showSetup, setShowSetup] = useState(false);
-
-  useEffect(() => {
-    // Check if any users exist
-    const users = getAllUsers();
-    if (users.length === 0) {
-      // No users exist, show setup
-      setShowSetup(true);
-    }
-  }, [getAllUsers]);
+  // The first-admin setup form was removed: it was shown to every visitor.
+  // Administrators are created in Supabase or by an existing administrator.
+  const showSetup: boolean = false;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,72 +35,6 @@ export default function AdminPortalPage() {
       }
     } catch (err) {
       setError('An unexpected error occurred');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setError('');
-
-    // Validation
-    if (!name || !email || !password) {
-      setError('All fields are required');
-      setIsLoading(false);
-      return;
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long');
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      const result = await createUser({
-        name: name,
-        email: email,
-        role: 'admin',
-        preferences: {
-          notifications: {
-            email: true,
-            push: true,
-            sms: false,
-            inApp: true,
-            frequency: 'daily',
-          },
-          dashboard: {
-            layout: 'detailed',
-            theme: 'light',
-            widgets: ['analytics', 'users', 'system'],
-          },
-          privacy: {
-            dataSharing: true,
-            analytics: true,
-            aiTraining: true,
-          },
-          accessibility: {
-            fontSize: 'medium',
-            highContrast: false,
-            reducedMotion: false,
-            screenReader: false,
-          },
-        },
-      });
-
-      if (result.success) {
-        // Auto-login after setup
-        const loginResult = await login(email, password);
-        if (loginResult.success) {
-          router.push('/admin/dashboard');
-        }
-      } else {
-        setError(result.error || 'Failed to create admin account');
-      }
-    } catch (error) {
-      setError('An error occurred during setup');
     } finally {
       setIsLoading(false);
     }
@@ -154,7 +81,7 @@ export default function AdminPortalPage() {
         )}
 
         <form
-          onSubmit={showSetup ? handleSetup : handleLogin}
+          onSubmit={handleLogin}
           className="space-y-6"
         >
           {showSetup && (

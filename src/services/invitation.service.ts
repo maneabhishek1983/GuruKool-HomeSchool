@@ -140,7 +140,13 @@ export class InvitationService {
   static async acceptInvitation(
     token: string,
     password: string
-  ): Promise<{ success: boolean; error?: string; userId?: string }> {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    userId?: string;
+    /** True when the teacher already had an account, which was linked. */
+    existingAccount?: boolean;
+  }> {
     try {
       const admin = getSupabaseAdmin();
 
@@ -170,14 +176,50 @@ export class InvitationService {
         return { success: false, error: 'Teacher not found' };
       }
 
-      // Check if user already exists with this email
-      const { data: existingUser } = await admin.auth.admin.listUsers();
-      const userExists = existingUser.users.some(
-        u => u.email === invitation.email
-      );
+      // A teacher who already has an account (they work for another family,
+      // or signed up themselves) keeps it: the profile is linked to that
+      // account and the password they already use is left untouched.
+      const { data: existingProfile } = await admin
+        .from('users')
+        .select('id, role')
+        .ilike('email', invitation.email.replace(/[%_\\]/g, '\\$&'))
+        .maybeSingle();
 
-      if (userExists) {
-        return { success: false, error: 'User with this email already exists' };
+      if (existingProfile) {
+        const existing = existingProfile as unknown as {
+          id: string;
+          role: string;
+        };
+        if (existing.role !== 'teacher') {
+          return {
+            success: false,
+            error:
+              'This email address already belongs to a different kind of account. Ask the parent to invite you on another address.',
+          };
+        }
+
+        const { error: linkError } = await admin
+          .from('teachers')
+          .update({ user_id: existing.id })
+          .eq('id', invitation.teacher_id);
+
+        if (linkError) {
+          console.error(
+            'Error linking teacher to existing account:',
+            linkError
+          );
+          return { success: false, error: 'Failed to link your account' };
+        }
+
+        await admin
+          .from('invitation_tokens')
+          .update({
+            status: 'accepted',
+            accepted_at: new Date().toISOString(),
+          })
+          .eq('id', invitation.id);
+
+        return { success: true, userId: existing.id, existingAccount: true };
       }
 
       // Create Supabase Auth user

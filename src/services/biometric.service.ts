@@ -1,403 +1,244 @@
 /**
- * Biometric Authentication Service
+ * Device biometrics for teacher check-in (fingerprint, Face ID, Windows
+ * Hello), using the browser's WebAuthn API through @simplewebauthn/browser.
  *
- * Handles WebAuthn biometric authentication (Face ID, Touch ID, Fingerprint)
- * for secure teacher check-in/out
+ * The biometric never leaves the device. The device verifies it locally and
+ * signs a one-time challenge from the server; the server checks that
+ * signature. This file only starts the browser prompt and relays its result.
  */
 
+import {
+  browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
+  startAuthentication,
+  startRegistration,
+  type AuthenticationResponseJSON,
+} from '@simplewebauthn/browser';
+import { apiFetch } from '@/lib/api-client';
+
 export interface BiometricCredential {
+  id?: string;
   credentialId: string;
-  publicKey: string;
   deviceName: string;
-  deviceType: 'ios' | 'android' | 'web' | 'other';
+  deviceType?: string;
+  createdAt?: string;
+  lastUsedAt?: string | null;
+  isActive?: boolean;
 }
 
-export interface BiometricAuthResult {
-  success: boolean;
-  credentialId: string;
-  signature: string;
-  authenticatorData: string;
-  clientDataJSON: string;
-  /** Opaque challenge token issued by /api/biometric/challenge. Must be echoed at verify time. */
+/** What the browser hands back after a successful biometric prompt. */
+export interface BiometricAssertion {
+  response: AuthenticationResponseJSON;
   challengeToken: string;
-  /** Optional userHandle from the authenticator, base64-encoded. */
-  userHandle?: string;
+}
+
+async function readError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => null);
+  return new Error(body?.error || body?.message || fallback);
+}
+
+/** Turn the browser's WebAuthn errors into something a teacher can act on. */
+function describeBrowserError(error: unknown, action: string): Error {
+  if (error instanceof Error) {
+    if (error.name === 'NotAllowedError' || error.name === 'AbortError') {
+      return new Error(`${action} was cancelled or timed out.`);
+    }
+    if (error.name === 'InvalidStateError') {
+      return new Error('This device is already registered.');
+    }
+    if (error.name === 'SecurityError') {
+      return new Error(
+        'Biometric check-in is not available on this web address.'
+      );
+    }
+    return error;
+  }
+  return new Error(`${action} failed.`);
 }
 
 export class BiometricService {
-  /**
-   * Check if biometric authentication is supported
-   */
+  /** Does this browser support WebAuthn at all? */
   static isSupported(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      window.PublicKeyCredential !== undefined &&
-      typeof window.PublicKeyCredential === 'function'
-    );
+    return typeof window !== 'undefined' && browserSupportsWebAuthn();
   }
 
-  /**
-   * Check if platform authenticator (device biometrics) is available
-   */
+  /** Is there a built-in fingerprint or face sensor we can use? */
   static async isPlatformAuthenticatorAvailable(): Promise<boolean> {
     if (!this.isSupported()) {
       return false;
     }
-
     try {
-      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      return await platformAuthenticatorIsAvailable();
     } catch {
       return false;
     }
   }
 
-  /**
-   * Get device type
-   */
-  private static getDeviceType(): 'ios' | 'android' | 'web' | 'other' {
-    const userAgent = navigator.userAgent.toLowerCase();
-
-    if (/iphone|ipad|ipod/.test(userAgent)) {
-      return 'ios';
-    } else if (/android/.test(userAgent)) {
-      return 'android';
-    } else if (/mobile/.test(userAgent)) {
+  static getDeviceType(): 'ios' | 'android' | 'web' | 'other' {
+    if (typeof navigator === 'undefined') {
       return 'other';
     }
-
+    const userAgent = navigator.userAgent.toLowerCase();
+    if (/iphone|ipad|ipod/.test(userAgent)) {
+      return 'ios';
+    }
+    if (/android/.test(userAgent)) {
+      return 'android';
+    }
     return 'web';
   }
 
-  /**
-   * Get friendly device name
-   */
-  private static getDeviceName(): string {
+  static getDeviceName(): string {
+    if (typeof navigator === 'undefined') {
+      return 'This device';
+    }
     const userAgent = navigator.userAgent;
-    const deviceType = this.getDeviceType();
+    if (/iPhone/.test(userAgent)) {
+      return 'iPhone';
+    }
+    if (/iPad/.test(userAgent)) {
+      return 'iPad';
+    }
+    if (/Android/.test(userAgent)) {
+      return 'Android phone';
+    }
+    if (/Macintosh/.test(userAgent)) {
+      return 'Mac';
+    }
+    if (/Windows/.test(userAgent)) {
+      return 'Windows PC';
+    }
+    return 'This device';
+  }
 
-    switch (deviceType) {
+  /** What to call the sensor on this device. */
+  static getBiometricTypeDescription(): string {
+    switch (this.getDeviceType()) {
       case 'ios':
-        if (/ipad/.test(userAgent.toLowerCase())) {
-          return 'iPad';
-        } else if (/iphone/.test(userAgent.toLowerCase())) {
-          return 'iPhone';
-        }
-        return 'iOS Device';
+        return 'Face ID or Touch ID';
       case 'android':
-        return 'Android Device';
+        return 'fingerprint or face unlock';
       default:
-        return 'Web Browser';
+        return 'device biometrics';
     }
   }
 
   /**
-   * Register biometric credential
+   * Register this device. Shows the system biometric prompt once.
+   * `_teacherId` is kept for older callers; the server uses the session.
    */
-  static async register(teacherId: string): Promise<BiometricCredential> {
-    if (!this.isSupported()) {
+  static async register(_teacherId?: string): Promise<BiometricCredential> {
+    if (!(await this.isPlatformAuthenticatorAvailable())) {
       throw new Error(
-        'Biometric authentication is not supported on this device'
+        'This device has no fingerprint or face sensor set up for the browser.'
       );
     }
 
-    const available = await this.isPlatformAuthenticatorAvailable();
-    if (!available) {
-      throw new Error(
-        'Device biometrics (Face ID, Touch ID, Fingerprint) are not available'
-      );
+    const challengeResponse = await apiFetch('/api/biometric/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'register' }),
+    });
+    if (!challengeResponse.ok) {
+      throw await readError(challengeResponse, 'Could not start registration');
     }
+    const { options, challengeToken } = await challengeResponse.json();
 
+    let response;
     try {
-      // Get challenge from server
-      const challengeResponse = await fetch('/api/biometric/challenge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teacherId, action: 'register' }),
-      });
+      response = await startRegistration({ optionsJSON: options });
+    } catch (error) {
+      throw describeBrowserError(error, 'Registration');
+    }
 
-      if (!challengeResponse.ok) {
-        throw new Error('Failed to get registration challenge');
-      }
-
-      const { challenge } = await challengeResponse.json();
-
-      // Create credential
-      const credential = (await navigator.credentials.create({
-        publicKey: {
-          challenge: this.base64ToArrayBuffer(challenge),
-          rp: {
-            name: 'GuruKool HomeSchool',
-            id: window.location.hostname,
-          },
-          user: {
-            id: new TextEncoder().encode(teacherId),
-            name: teacherId,
-            displayName: 'Teacher',
-          },
-          pubKeyCredParams: [
-            { type: 'public-key', alg: -7 }, // ES256 (recommended)
-            { type: 'public-key', alg: -257 }, // RS256 (fallback)
-          ],
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform', // Use device biometrics
-            userVerification: 'required', // Require biometric verification
-            residentKey: 'preferred', // Store credential on device
-          },
-          timeout: 60000, // 60 seconds
-          attestation: 'none', // No attestation needed for our use case
-        },
-      })) as PublicKeyCredential;
-
-      if (!credential) {
-        throw new Error('Failed to create biometric credential');
-      }
-
-      const response = credential.response as AuthenticatorAttestationResponse;
-
-      // Register credential with server
-      const registrationResponse = await fetch('/api/biometric/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          teacherId,
-          credentialId: credential.id,
-          publicKey: this.arrayBufferToBase64(response.getPublicKey()!),
-          deviceName: this.getDeviceName(),
-          deviceType: this.getDeviceType(),
-        }),
-      });
-
-      if (!registrationResponse.ok) {
-        const error = await registrationResponse.json();
-        throw new Error(
-          error.error || 'Failed to register biometric credential'
-        );
-      }
-
-      const result = await registrationResponse.json();
-
-      return {
-        credentialId: credential.id,
-        publicKey: this.arrayBufferToBase64(response.getPublicKey()!),
+    const registerResponse = await apiFetch('/api/biometric/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        response,
+        challengeToken,
         deviceName: this.getDeviceName(),
         deviceType: this.getDeviceType(),
-      };
-    } catch (error) {
-      console.error('Biometric registration error:', error);
-
-      if (error instanceof Error) {
-        if (error.name === 'NotAllowedError') {
-          throw new Error('Biometric registration was cancelled');
-        } else if (error.name === 'InvalidStateError') {
-          throw new Error('This device is already registered');
-        }
-      }
-
-      throw error;
+      }),
+    });
+    if (!registerResponse.ok) {
+      throw await readError(registerResponse, 'Could not register this device');
     }
+    const result = await registerResponse.json();
+
+    return {
+      credentialId: result.credentialId,
+      deviceName: result.deviceName,
+      deviceType: this.getDeviceType(),
+    };
   }
 
   /**
-   * Authenticate with biometric
+   * Show the biometric prompt and return the signed result for the server
+   * to verify. Nothing is trusted until the server has checked it.
    */
-  static async authenticate(teacherId: string): Promise<BiometricAuthResult> {
+  static async authenticate(_teacherId?: string): Promise<BiometricAssertion> {
     if (!this.isSupported()) {
-      throw new Error(
-        'Biometric authentication is not supported on this device'
+      throw new Error('Biometric check-in is not supported in this browser.');
+    }
+
+    const challengeResponse = await apiFetch('/api/biometric/challenge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'authenticate' }),
+    });
+    if (!challengeResponse.ok) {
+      throw await readError(
+        challengeResponse,
+        'Could not start biometric verification'
       );
     }
+    const { options, challengeToken } = await challengeResponse.json();
 
     try {
-      // Get challenge from server
-      const challengeResponse = await fetch('/api/biometric/challenge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teacherId, action: 'authenticate' }),
-      });
-
-      if (!challengeResponse.ok) {
-        throw new Error('Failed to get authentication challenge');
-      }
-
-      const { challenge, challengeToken, credentialIds } =
-        await challengeResponse.json();
-
-      if (!challengeToken) {
-        throw new Error(
-          'Server did not return a challenge token. Update server to latest version.'
-        );
-      }
-
-      if (!credentialIds || credentialIds.length === 0) {
-        throw new Error(
-          'No biometric credentials registered. Please register first.'
-        );
-      }
-
-      // Request authentication
-      const assertion = (await navigator.credentials.get({
-        publicKey: {
-          challenge: this.base64ToArrayBuffer(challenge),
-          allowCredentials: credentialIds.map((id: string) => ({
-            type: 'public-key' as const,
-            id: this.base64ToArrayBuffer(id),
-          })),
-          userVerification: 'required', // Require biometric verification
-          timeout: 60000, // 60 seconds
-        },
-      })) as PublicKeyCredential;
-
-      if (!assertion) {
-        throw new Error('Biometric authentication failed');
-      }
-
-      const response = assertion.response as AuthenticatorAssertionResponse;
-
-      return {
-        success: true,
-        credentialId: assertion.id,
-        signature: this.arrayBufferToBase64(response.signature),
-        authenticatorData: this.arrayBufferToBase64(response.authenticatorData),
-        clientDataJSON: this.arrayBufferToBase64(response.clientDataJSON),
-        challengeToken,
-        ...(response.userHandle
-          ? { userHandle: this.arrayBufferToBase64(response.userHandle) }
-          : {}),
-      };
+      const response = await startAuthentication({ optionsJSON: options });
+      return { response, challengeToken };
     } catch (error) {
-      console.error('Biometric authentication error:', error);
-
-      if (error instanceof Error) {
-        if (error.name === 'NotAllowedError') {
-          throw new Error('Biometric authentication was cancelled');
-        } else if (error.name === 'InvalidStateError') {
-          throw new Error(
-            'No biometric credentials found. Please register first.'
-          );
-        }
-      }
-
-      throw error;
+      throw describeBrowserError(error, 'Biometric verification');
     }
   }
 
-  /**
-   * Verify biometric authentication with server
-   */
-  static async verify(
-    teacherId: string,
-    authResult: BiometricAuthResult
-  ): Promise<boolean> {
-    try {
-      const response = await fetch('/api/biometric/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          teacherId,
-          credentialId: authResult.credentialId,
-          signature: authResult.signature,
-          authenticatorData: authResult.authenticatorData,
-          clientDataJSON: authResult.clientDataJSON,
-          challengeToken: authResult.challengeToken,
-          ...(authResult.userHandle
-            ? { userHandle: authResult.userHandle }
-            : {}),
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Biometric verification failed');
-      }
-
-      const result = await response.json();
-      return result.verified === true;
-    } catch (error) {
-      console.error('Biometric verification error:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * List registered credentials
-   */
+  /** Devices registered by the signed-in teacher. */
   static async listCredentials(
-    teacherId: string
+    _teacherId?: string
   ): Promise<BiometricCredential[]> {
     try {
-      const response = await fetch(
-        `/api/biometric/credentials?teacherId=${teacherId}`
-      );
-
+      const response = await apiFetch('/api/biometric/credentials');
       if (!response.ok) {
-        throw new Error('Failed to fetch credentials');
+        return [];
       }
-
       const result = await response.json();
-      return result.credentials || [];
+      return (result.credentials || []).map(
+        (row: Record<string, unknown>): BiometricCredential => ({
+          id: String(row.id ?? ''),
+          credentialId: String(row.credential_id ?? row.credentialId ?? ''),
+          deviceName: String(row.device_name ?? row.deviceName ?? 'Device'),
+          deviceType: String(row.device_type ?? row.deviceType ?? 'other'),
+          createdAt: (row.created_at as string | undefined) ?? '',
+          lastUsedAt: (row.last_used_at as string | null | undefined) ?? null,
+          isActive: row.is_active !== false,
+        })
+      );
     } catch (error) {
-      console.error('Error fetching credentials:', error);
+      console.error('Error fetching biometric devices:', error);
       return [];
     }
   }
 
-  /**
-   * Revoke credential
-   */
+  /** Stop a device being used for biometric check-in. */
   static async revokeCredential(credentialId: string): Promise<void> {
-    try {
-      const response = await fetch('/api/biometric/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credentialId }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to revoke credential');
-      }
-    } catch (error) {
-      console.error('Error revoking credential:', error);
-      throw error;
+    const response = await apiFetch('/api/biometric/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credentialId }),
+    });
+    if (!response.ok) {
+      throw await readError(response, 'Could not remove this device');
     }
-  }
-
-  /**
-   * Get biometric type description
-   */
-  static getBiometricTypeDescription(): string {
-    const deviceType = this.getDeviceType();
-
-    switch (deviceType) {
-      case 'ios':
-        return 'Face ID or Touch ID';
-      case 'android':
-        return 'Fingerprint or Face Unlock';
-      default:
-        return 'Biometric authentication';
-    }
-  }
-
-  /**
-   * Helper: Convert ArrayBuffer to Base64
-   */
-  private static arrayBufferToBase64(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.byteLength; i++) {
-      binary += String.fromCharCode(bytes[i]!);
-    }
-    return btoa(binary);
-  }
-
-  /**
-   * Helper: Convert Base64 to ArrayBuffer
-   */
-  private static base64ToArrayBuffer(base64: string): ArrayBuffer {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes.buffer;
   }
 }

@@ -503,7 +503,7 @@ export function BiometricDeviceManager({
               >
                 <div className="flex items-center gap-4">
                   <div className="flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400">
-                    {getDeviceIcon(device.deviceType)}
+                    {getDeviceIcon(device.deviceType ?? 'other')}
                   </div>
 
                   <div className="flex-1 min-w-0">

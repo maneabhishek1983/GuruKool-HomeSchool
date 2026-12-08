@@ -1,62 +1,116 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+
+interface HealthResponse {
+  status?: string;
+  timestamp?: string;
+  version?: string;
+  environment?: string;
+  checks?: {
+    supabase?: {
+      ok?: boolean;
+      latencyMs?: number | null;
+    };
+  };
+}
+
+type LoadState = 'loading' | 'ready' | 'unreachable';
 
 export default function StatusPage() {
-  const [status, setStatus] = useState({
-    timestamp: new Date().toISOString(),
-    server: 'running',
-    features: {
-      nextjs: '✅ Working',
-      react: '✅ Working', 
-      tailwind: '✅ Working',
-      framer: '✅ Working',
-      providers: '✅ Working'
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [state, setState] = useState<LoadState>('loading');
+  const [checkedAt, setCheckedAt] = useState<string>('');
+
+  const load = useCallback(async () => {
+    setState('loading');
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store' });
+      const body = (await response.json()) as HealthResponse;
+      setHealth(body);
+      setState('ready');
+    } catch {
+      setHealth(null);
+      setState('unreachable');
     }
-  });
+    setCheckedAt(new Date().toLocaleString());
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const databaseOk = health?.checks?.supabase?.ok === true;
+  const overallOk = state === 'ready' && health?.status === 'healthy';
+
+  const rows: Array<{ label: string; value: string; ok: boolean }> = [
+    {
+      label: 'Application',
+      value:
+        state === 'loading'
+          ? 'Checking…'
+          : state === 'unreachable'
+            ? 'Not responding'
+            : (health?.status ?? 'Unknown'),
+      ok: overallOk,
+    },
+    {
+      label: 'Database',
+      value:
+        state !== 'ready'
+          ? '—'
+          : databaseOk
+            ? `Connected (${health?.checks?.supabase?.latencyMs ?? '?'} ms)`
+            : 'Not reachable',
+      ok: databaseOk,
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-lg shadow-lg p-8">
-          <h1 className="text-3xl font-bold text-green-600 mb-6">
-            🚀 GuruKool HomeSchool - Status
+      <div className="mx-auto max-w-2xl">
+        <div className="rounded-lg bg-white p-8 shadow-lg">
+          <h1 className="mb-2 text-3xl font-bold text-gray-900">
+            GuruKool status
           </h1>
-          
-          <div className="space-y-4">
-            <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-              <h2 className="text-lg font-semibold text-green-800">Server Status</h2>
-              <p className="text-green-600">✅ Application is running successfully</p>
-              <p className="text-sm text-gray-600">Last checked: {status.timestamp}</p>
-            </div>
+          <p className="mb-6 text-sm text-gray-600" aria-live="polite">
+            {state === 'loading'
+              ? 'Checking system status…'
+              : `Last checked: ${checkedAt}`}
+          </p>
 
-            <div className="space-y-2">
-              <h3 className="text-lg font-semibold text-gray-800">Feature Status</h3>
-              {Object.entries(status.features).map(([feature, status]) => (
-                <div key={feature} className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                  <span className="capitalize font-medium">{feature}</span>
-                  <span>{status}</span>
-                </div>
-              ))}
-            </div>
+          <ul className="space-y-2">
+            {rows.map(row => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between rounded bg-gray-50 p-3"
+              >
+                <span className="font-medium text-gray-800">{row.label}</span>
+                <span className={row.ok ? 'text-green-700' : 'text-red-700'}>
+                  {row.value}
+                </span>
+              </li>
+            ))}
+          </ul>
 
-            <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <h3 className="text-lg font-semibold text-blue-800 mb-2">Available Pages</h3>
-              <ul className="space-y-1 text-blue-600">
-                <li><a href="/" className="hover:underline">🏠 Home Page</a></li>
-                <li><a href="/login" className="hover:underline">🔐 Login Page</a></li>
-                <li><a href="/teacher/dashboard" className="hover:underline">👨‍🏫 Teacher Dashboard</a></li>
-                <li><a href="/test/qr" className="hover:underline">🧪 QR Test Suite</a></li>
-                <li><a href="/test-qr" className="hover:underline">📱 Simple QR Test</a></li>
-                <li><a href="/status" className="hover:underline">📊 This Status Page</a></li>
-              </ul>
-            </div>
+          {state === 'ready' && (
+            <p className="mt-4 text-sm text-gray-600">
+              Version {health?.version ?? 'unknown'} ·{' '}
+              {health?.environment ?? 'unknown'} environment
+            </p>
+          )}
 
-            <div className="mt-4 text-center">
-              <p className="text-sm text-gray-600">
-                Server running on localhost:3000 | Next.js 14.2.31
-              </p>
-            </div>
+          <div className="mt-6 flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-lg bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700"
+            >
+              Check again
+            </button>
+            <a href="/" className="text-sm text-gray-600 underline">
+              Back to home
+            </a>
           </div>
         </div>
       </div>

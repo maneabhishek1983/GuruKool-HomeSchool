@@ -19,6 +19,7 @@ function AcceptInvitationContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [existingAccount, setExistingAccount] = useState(false);
 
   // Password strength indicators
   const [passwordStrength, setPasswordStrength] = useState({
@@ -98,13 +99,16 @@ function AcceptInvitationContent() {
       const data = await response.json();
 
       if (response.ok) {
+        const linkedExisting = data.data?.existingAccount === true;
+        setExistingAccount(linkedExisting);
         setSuccess(true);
-        // Redirect to login after 3 seconds
-        setTimeout(() => {
-          router.push(
-            '/login?message=Account created successfully. Please log in.'
-          );
-        }, 3000);
+        // Give the teacher time to read which password to use.
+        setTimeout(
+          () => {
+            router.push('/login');
+          },
+          linkedExisting ? 6000 : 3000
+        );
       } else {
         setError(data.error || 'Failed to accept invitation');
       }
@@ -160,11 +164,12 @@ function AcceptInvitationContent() {
         >
           <div className="text-6xl mb-4">✅</div>
           <h1 className="text-2xl font-bold text-neutral-900 mb-2">
-            Account Created!
+            {existingAccount ? 'Family Added!' : 'Account Created!'}
           </h1>
           <p className="text-neutral-600 mb-6">
-            Your teacher account has been created successfully. Redirecting to
-            login...
+            {existingAccount
+              ? 'You already have a GuruKool account, so this family has been added to it. Sign in with the password you already use – the one you typed here was not saved.'
+              : 'Your teacher account has been created successfully. Redirecting to login...'}
           </p>
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto"></div>
         </motion.div>

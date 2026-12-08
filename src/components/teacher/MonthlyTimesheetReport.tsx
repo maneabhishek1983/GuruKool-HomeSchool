@@ -2,38 +2,23 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { TimesheetService } from '@/services/timesheet.service';
+import {
+  TimesheetService,
+  type MonthlyTimesheetSummary,
+} from '@/services/timesheet.service';
 
-// Legacy type definition for old component
-interface MonthlyTimesheetSummary {
-  totalHours: number;
-  totalSessions: number;
-  totalEarnings: number;
-  sessionsByDate: Record<string, any>;
-  byStudent: Record<
-    string,
-    {
-      studentName: string;
-      sessions: number;
-      hours: number;
-    }
-  >;
-  bySubject: Record<
-    string,
-    {
-      subjectName: string;
-      sessions: number;
-      hours: number;
-    }
-  >;
-  entries: Array<{
-    id: string;
-    checkInTime: Date;
-    checkOutTime: Date | null;
-    studentName: string;
-    subject: string;
-    hours: number;
-  }>;
+function formatMoney(amount: number, currency: string | null): string {
+  if (!currency || currency === 'UNSPECIFIED') {
+    return amount.toFixed(2);
+  }
+  try {
+    return new Intl.NumberFormat('en-GB', {
+      style: 'currency',
+      currency,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
 }
 
 interface MonthlyTimesheetReportProps {
@@ -267,7 +252,10 @@ export function MonthlyTimesheetReport({
                     Avg Session Length
                   </p>
                   <p className="text-3xl font-bold text-purple-900">
-                    {(summary.totalHours / summary.totalSessions).toFixed(2)}h
+                    {summary.totalSessions > 0
+                      ? (summary.totalHours / summary.totalSessions).toFixed(2)
+                      : '0.00'}
+                    h
                   </p>
                 </div>
                 <div className="w-12 h-12 bg-purple-600 rounded-lg flex items-center justify-center">
@@ -287,6 +275,32 @@ export function MonthlyTimesheetReport({
                 </div>
               </div>
             </motion.div>
+          </div>
+
+          {/* Earnings */}
+          <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl p-6 border border-amber-200">
+            <p className="text-sm font-medium text-amber-700 mb-1">
+              Earnings this month
+            </p>
+            {Object.keys(summary.earnings).length > 0 ? (
+              <p className="text-3xl font-bold text-amber-900">
+                {Object.entries(summary.earnings)
+                  .map(([currency, amount]) => formatMoney(amount, currency))
+                  .join(' + ')}
+              </p>
+            ) : (
+              <p className="text-lg font-semibold text-amber-900">
+                No hourly rate set
+              </p>
+            )}
+            {summary.sessionsWithoutRate > 0 && (
+              <p className="text-sm text-amber-800 mt-2">
+                {summary.sessionsWithoutRate} session
+                {summary.sessionsWithoutRate === 1 ? '' : 's'} not included
+                because no single hourly rate applies. Ask the parent to set
+                your rate.
+              </p>
+            )}
           </div>
 
           {/* Breakdown by Student */}
@@ -382,6 +396,9 @@ export function MonthlyTimesheetReport({
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Hours
                     </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Amount
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
@@ -406,6 +423,11 @@ export function MonthlyTimesheetReport({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">
                         {entry.hours ? entry.hours.toFixed(2) : '0'}h
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {entry.amount === null
+                          ? '–'
+                          : formatMoney(entry.amount, entry.currency)}
                       </td>
                     </tr>
                   ))}

@@ -5,6 +5,122 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { StudentProfile, TeacherProfile } from '@/types';
 import { SectionTitle } from '@/components/layouts/LiquidLearningLayout';
+import { apiFetch } from '@/lib/api-client';
+
+/** Extra fields the sessions API adds to each timesheet entry. */
+type SessionEntry = TimesheetEntry & {
+  student_name?: string;
+  teacher_name?: string;
+};
+
+/** `YYYY-MM-DDTHH:mm` in local time, the format datetime-local inputs use. */
+function toLocalInputValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Lets a parent close a session the teacher forgot to check out of, by
+ * entering the time the teacher actually left.
+ */
+function EndSessionControl({
+  sessionId,
+  checkInTime,
+  onEnded,
+}: {
+  sessionId: string;
+  checkInTime: string;
+  onEnded: () => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [value, setValue] = useState(() => toLocalInputValue(new Date()));
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    const endedAt = new Date(value);
+    if (Number.isNaN(endedAt.getTime())) {
+      setError('Enter a valid date and time.');
+      return;
+    }
+    setIsSaving(true);
+    setError(null);
+    try {
+      const response = await apiFetch(`/api/teacher-sessions/${sessionId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endedAt: endedAt.toISOString() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || 'Could not end the session'
+        );
+      }
+      setIsOpen(false);
+      onEnded();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not end the session'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (!isOpen) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(toLocalInputValue(new Date()));
+          setIsOpen(true);
+        }}
+        className="px-2 py-0.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-full hover:bg-sky-50"
+      >
+        End session
+      </button>
+    );
+  }
+
+  return (
+    <div className="col-span-6 mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
+      <label className="text-xs text-slate-700">
+        <span className="block mb-1 font-medium">
+          When did the teacher leave?
+        </span>
+        <input
+          type="datetime-local"
+          value={value}
+          min={toLocalInputValue(new Date(checkInTime))}
+          max={toLocalInputValue(new Date())}
+          onChange={event => setValue(event.target.value)}
+          className="rounded border border-slate-300 px-2 py-1 text-sm"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={save}
+        disabled={isSaving}
+        className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+      >
+        {isSaving ? 'Saving…' : 'Save'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsOpen(false)}
+        className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
+      >
+        Cancel
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -30,7 +146,7 @@ export default function SessionsList({
   students,
   teachers,
 }: SessionsListProps) {
-  const [sessions, setSessions] = useState<TimesheetEntry[]>([]);
+  const [sessions, setSessions] = useState<SessionEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
@@ -46,14 +162,14 @@ export default function SessionsList({
 
     try {
       // Fetch all sessions for this parent using API (bypasses RLS)
-      const response = await fetch(`/api/teacher-sessions/parent?parentId=${parentId}`);
+      const response = await apiFetch('/api/teacher-sessions/parent');
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to fetch sessions');
       }
 
-      const entries: TimesheetEntry[] = data.sessions || [];
+      const entries: SessionEntry[] = data.sessions || [];
 
       // Apply client-side filters
       let filteredEntries = entries;
@@ -61,18 +177,18 @@ export default function SessionsList({
       // Filter by student if selected
       if (selectedStudent !== 'all') {
         filteredEntries = filteredEntries.filter(
-          (e: TimesheetEntry) => e.student_id === selectedStudent
+          (e: SessionEntry) => e.student_id === selectedStudent
         );
       }
 
       // Filter by status
       if (filter === 'active') {
         filteredEntries = filteredEntries.filter(
-          (e: TimesheetEntry) => e.status === 'checked_in'
+          (e: SessionEntry) => e.status === 'checked_in'
         );
       } else if (filter === 'completed') {
         filteredEntries = filteredEntries.filter(
-          (e: TimesheetEntry) => e.status === 'checked_out'
+          (e: SessionEntry) => e.status === 'checked_out'
         );
       }
 
@@ -93,13 +209,15 @@ export default function SessionsList({
   };
 
   const getStudentName = (studentId: string): string => {
-    const student = students.find((s) => s.id === studentId);
+    const student = students.find(s => s.id === studentId);
     return student?.name || 'Unknown Student';
   };
 
   const getTeacherName = (teacherId: string): string => {
     // Match by teachers.id OR teachers.userId (sessions can have either)
-    const teacher = teachers.find((t) => t.id === teacherId || t.userId === teacherId);
+    const teacher = teachers.find(
+      t => t.id === teacherId || t.userId === teacherId
+    );
     return teacher?.name || 'Unknown Teacher';
   };
 
@@ -130,7 +248,7 @@ export default function SessionsList({
     return `${mins}m`;
   };
 
-  const activeCount = sessions.filter((s) => s.status === 'checked_in').length;
+  const activeCount = sessions.filter(s => s.status === 'checked_in').length;
 
   return (
     <motion.div
@@ -166,7 +284,7 @@ export default function SessionsList({
       <div className="flex flex-wrap gap-4 mb-6">
         {/* Status Filter */}
         <div className="flex items-center gap-2 bg-white/80 backdrop-blur-sm rounded-xl p-1 border border-slate-200/50">
-          {(['all', 'active', 'completed'] as const).map((f) => (
+          {(['all', 'active', 'completed'] as const).map(f => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -185,11 +303,11 @@ export default function SessionsList({
         {students.length > 1 && (
           <select
             value={selectedStudent}
-            onChange={(e) => setSelectedStudent(e.target.value)}
+            onChange={e => setSelectedStudent(e.target.value)}
             className="px-4 py-2 bg-white/80 backdrop-blur-sm border border-slate-200/50 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
           >
             <option value="all">All Students</option>
-            {students.map((student) => (
+            {students.map(student => (
               <option key={student.id} value={student.id}>
                 {student.name}
               </option>
@@ -263,7 +381,7 @@ export default function SessionsList({
           {/* Table Body */}
           <div className="divide-y divide-slate-100">
             <AnimatePresence>
-              {sessions.map((session) => (
+              {sessions.map(session => (
                 <motion.div
                   key={session.id}
                   variants={itemVariants}
@@ -273,10 +391,10 @@ export default function SessionsList({
                     {formatDate(session.check_in_time)}
                   </div>
                   <div className="text-slate-700">
-                    {getStudentName(session.student_id)}
+                    {session.student_name || getStudentName(session.student_id)}
                   </div>
                   <div className="text-slate-700">
-                    {getTeacherName(session.teacher_id)}
+                    {session.teacher_name || getTeacherName(session.teacher_id)}
                   </div>
                   <div className="text-slate-600">
                     {formatTime(session.check_in_time)}
@@ -296,6 +414,13 @@ export default function SessionsList({
                       </span>
                     )}
                   </div>
+                  {session.status === 'checked_in' && (
+                    <EndSessionControl
+                      sessionId={session.id}
+                      checkInTime={session.check_in_time}
+                      onEnded={loadSessions}
+                    />
+                  )}
                 </motion.div>
               ))}
             </AnimatePresence>
