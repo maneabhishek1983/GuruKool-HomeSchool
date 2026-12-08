@@ -5,13 +5,16 @@ import { withRateLimit } from '@/lib/api-security';
 import { requireTeacher } from '@/lib/api-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 const schema = z.object({
   credentialId: z.string().min(1),
 });
 
 /**
  * POST /api/biometric/revoke
- * 
+ *
  * Revoke (deactivate) a biometric credential
  */
 export const POST = withRateLimit({
@@ -52,10 +55,7 @@ export const POST = withRateLimit({
       }
 
       if ((credential as any).teacher_id !== user.id) {
-        return NextResponse.json(
-          { error: 'Unauthorized' },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
 
       // Deactivate the credential (soft delete)
@@ -88,7 +88,7 @@ export const POST = withRateLimit({
 
 /**
  * GET /api/biometric/revoke
- * 
+ *
  * Test endpoint to verify API is working
  */
 export async function GET() {

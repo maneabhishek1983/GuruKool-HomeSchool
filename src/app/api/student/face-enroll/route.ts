@@ -10,6 +10,9 @@ import {
 } from '@/lib/face-matching';
 import type { FaceEnrollResponse } from '@/types';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 /**
  * Face Enrollment Request Schema
  * Validates the face descriptor array and metadata

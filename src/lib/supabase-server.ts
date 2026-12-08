@@ -4,6 +4,7 @@ import {
   createRouteHandlerClient,
 } from '@supabase/auth-helpers-nextjs';
 import { createClient } from '@supabase/supabase-js';
+import { noStoreFetch } from '@/lib/no-store-fetch';
 import type { Database } from '@/types/supabase';
 
 /**
@@ -48,6 +49,7 @@ export function getSupabaseAdmin() {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: noStoreFetch },
   });
 }
 

@@ -6,6 +6,9 @@ import {
 } from '@/lib/validation';
 import { withRateLimit } from '@/lib/api-security';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 export const POST = withRateLimit({
   keyPrefix: 'api:contact',
   max: 5,

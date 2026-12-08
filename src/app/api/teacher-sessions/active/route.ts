@@ -9,6 +9,7 @@ import {
 } from '@/services/teacher-session-recorder';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /**
  * GET /api/teacher-sessions/active

@@ -7,6 +7,7 @@ import {
   type SupabaseClient,
   type User as SupabaseAuthUser,
 } from '@supabase/supabase-js';
+import { noStoreFetch } from '@/lib/no-store-fetch';
 
 /**
  * One place that answers "who is calling this API route?".
@@ -60,7 +61,10 @@ function clientFromBearer(token: string): SupabaseClient {
   const { url, anonKey } = getSupabaseEnv();
   return createClient(url, anonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: {
+      headers: { Authorization: `Bearer ${token}` },
+      fetch: noStoreFetch,
+    },
   });
 }
 
@@ -68,6 +72,7 @@ function clientFromCookies(): SupabaseClient {
   const { url, anonKey } = getSupabaseEnv();
   const cookieStore = cookies();
   return createServerClient(url, anonKey, {
+    global: { fetch: noStoreFetch },
     cookies: {
       getAll() {
         return cookieStore.getAll();

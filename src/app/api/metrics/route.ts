@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withRateLimit } from '@/lib/api-security';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 export const runtime = 'nodejs';
 
 export const GET = withRateLimit({ keyPrefix: 'api:metrics', max: 60 })(

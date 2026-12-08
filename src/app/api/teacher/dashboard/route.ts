@@ -9,6 +9,7 @@ import {
 import { findOpenSession } from '@/services/teacher-session-recorder';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 const EMPTY_STATS = {
   assignedStudents: 0,

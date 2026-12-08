@@ -5,6 +5,9 @@ import { withRateLimit } from '@/lib/api-security';
 import { requireParent } from '@/lib/api-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 const schema = z.object({
   exceptionId: z.string().uuid(),
   approved: z.boolean(),
@@ -13,7 +16,7 @@ const schema = z.object({
 
 /**
  * POST /api/geofence/exception/approve
- * 
+ *
  * Approve or deny a geofence exception request (parent only)
  */
 export const POST = withRateLimit({
@@ -54,10 +57,7 @@ export const POST = withRateLimit({
       }
 
       if ((exception as any).students.parent_id !== user.id) {
-        return NextResponse.json(
-          { error: 'Unauthorized' },
-          { status: 403 }
-        );
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
 
       if ((exception as any).status !== 'pending') {
@@ -112,7 +112,7 @@ export const POST = withRateLimit({
 
 /**
  * GET /api/geofence/exception/approve
- * 
+ *
  * List exception requests for the authenticated parent
  */
 export const GET = withRateLimit({

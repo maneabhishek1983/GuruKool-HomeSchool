@@ -8,6 +8,7 @@ import { loadTimesheet, type TimesheetScope } from '@/lib/timesheet-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 const querySchema = z.object({
   month: z.coerce.number().int().min(1).max(12).optional(),
