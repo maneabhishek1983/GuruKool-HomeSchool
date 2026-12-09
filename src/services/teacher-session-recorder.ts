@@ -25,7 +25,9 @@ export type VerificationMethod =
   | 'qr_code'
   | 'face_recognition'
   | 'biometric'
-  | 'manual';
+  | 'manual'
+  // Two-phone handshake pilot (migration 027 widens the CHECK).
+  | 'handshake';
 
 export interface SessionLocation {
   latitude?: number | undefined;

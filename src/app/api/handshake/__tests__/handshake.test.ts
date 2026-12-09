@@ -71,16 +71,38 @@ const TEACHERS: Record<string, { id: string; name: string }[]> = {
   'user-t3': [{ id: 'teacher-3', name: 'Tia' }],
 };
 const STUDENTS = [
-  { id: 'student-1', name: 'Ridhwan', parent_id: 'parent-1', assigned_teachers: ['teacher-1'] },
-  { id: 'student-2', name: 'Moin', parent_id: 'parent-2', assigned_teachers: ['teacher-2'] },
-  { id: 'student-3', name: 'Aisha', parent_id: 'parent-2', assigned_teachers: ['teacher-2'] },
-  { id: 'student-9', name: 'Zara', parent_id: 'parent-3', assigned_teachers: ['teacher-9'] },
+  {
+    id: 'student-1',
+    name: 'Ridhwan',
+    parent_id: 'parent-1',
+    assigned_teachers: ['teacher-1'],
+  },
+  {
+    id: 'student-2',
+    name: 'Moin',
+    parent_id: 'parent-2',
+    assigned_teachers: ['teacher-2'],
+  },
+  {
+    id: 'student-3',
+    name: 'Aisha',
+    parent_id: 'parent-2',
+    assigned_teachers: ['teacher-2'],
+  },
+  {
+    id: 'student-9',
+    name: 'Zara',
+    parent_id: 'parent-3',
+    assigned_teachers: ['teacher-9'],
+  },
 ];
 jest.mock('@/lib/teacher-context', () => ({
   getTeacherRecordsForUser: async (_db: unknown, u: { id: string }) =>
     TEACHERS[u.id] ?? [],
   getAssignedStudents: async (_db: unknown, teachers: { id: string }[]) =>
-    STUDENTS.filter(s => teachers.some(t => s.assigned_teachers.includes(t.id))),
+    STUDENTS.filter(s =>
+      teachers.some(t => s.assigned_teachers.includes(t.id))
+    ),
   getTeacherForStudent: async (
     _db: unknown,
     teachers: { id: string }[],
@@ -111,7 +133,9 @@ const key = () => `test-key-${++keyCounter}-${Date.now()}`;
 async function issue(parent = 'parent-1', mode = 'in_person') {
   const before = currentUser;
   asParent(parent);
-  const res = await codeRoute.POST(req('/api/handshake/code', 'POST', { mode }));
+  const res = await codeRoute.POST(
+    req('/api/handshake/code', 'POST', { mode })
+  );
   currentUser = before;
   expect(res.status).toBe(200);
   return (await res.json()) as { code: string; token: string };
@@ -131,13 +155,19 @@ function freshDb(seed: Record<string, Record<string, unknown>[]> = {}) {
         { id: 'teacher-1', name: 'Tess' },
         { id: 'teacher-2', name: 'Tom' },
       ],
-      students: STUDENTS.map(s => ({ id: s.id, name: s.name, parent_id: s.parent_id })),
+      students: STUDENTS.map(s => ({
+        id: s.id,
+        name: s.name,
+        parent_id: s.parent_id,
+      })),
       ...seed,
     },
     {
       beforeInsert: (table, row, rows) => {
         const dup = (cols: string[]) =>
-          rows.some(r => cols.every(c => r[c] !== undefined && r[c] === row[c]));
+          rows.some(r =>
+            cols.every(c => r[c] !== undefined && r[c] === row[c])
+          );
         if (
           table === 'teacher_sessions' &&
           rows.some(r => r.teacher_id === row.teacher_id && !r.session_end)
@@ -170,7 +200,10 @@ afterEach(() => {
 describe('handshake: start', () => {
   it('a fresh code opens a session through the recorder', async () => {
     const { code } = await issue();
-    const res = await scan({ code, location: { latitude: 51.44, longitude: -0.9 } });
+    const res = await scan({
+      code,
+      location: { latitude: 51.44, longitude: -0.9 },
+    });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ step: 'started' });
     const [session] = db.rows('teacher_sessions');
@@ -242,8 +275,13 @@ describe('handshake: start', () => {
   it('a second start scan cannot open a duplicate session', async () => {
     const a = await issue();
     const b = await issue();
-    const [r1, r2] = await Promise.all([scan({ code: a.code }), scan({ code: b.code })]);
-    expect([r1.status, r2.status].filter(s => s === 200).length).toBeGreaterThanOrEqual(1);
+    const [r1, r2] = await Promise.all([
+      scan({ code: a.code }),
+      scan({ code: b.code }),
+    ]);
+    expect(
+      [r1.status, r2.status].filter(s => s === 200).length
+    ).toBeGreaterThanOrEqual(1);
     expect(db.rows('teacher_sessions')).toHaveLength(1);
     expect(db.rows('handshake_visits')).toHaveLength(1);
   });
@@ -288,7 +326,9 @@ describe('handshake: end and mid-visit check', () => {
 
   it('the mid-visit check is issued once and a pass is recorded', async () => {
     await scan({ code: (await issue()).code });
-    const due = new Date(db.rows('handshake_visits')[0]!.mid_check_due_at as string);
+    const due = new Date(
+      db.rows('handshake_visits')[0]!.mid_check_due_at as string
+    );
     jest.setSystemTime(due.getTime() + 60_000);
     const mid = await scan({ code: (await issue()).code });
     expect(mid.body.step).toBe('mid_check');
@@ -313,7 +353,9 @@ describe('handshake: end and mid-visit check', () => {
 
   it('"End visit now" while a check is due ends the visit and records not_due', async () => {
     await scan({ code: (await issue()).code });
-    const due = new Date(db.rows('handshake_visits')[0]!.mid_check_due_at as string);
+    const due = new Date(
+      db.rows('handshake_visits')[0]!.mid_check_due_at as string
+    );
     jest.setSystemTime(due.getTime() + 60_000);
     const res = await scan({ code: (await issue()).code, intent: 'end' });
     expect(res.body.step).toBe('ended');
@@ -332,8 +374,12 @@ describe('handshake: repeats, limits and the switch', () => {
   it('a repeated request is saved once', async () => {
     const { code } = await issue();
     const idempotencyKey = 'same-key-123456';
-    const first = await scanRoute.POST(req('/api/handshake/scan', 'POST', { code, idempotencyKey }));
-    const second = await scanRoute.POST(req('/api/handshake/scan', 'POST', { code, idempotencyKey }));
+    const first = await scanRoute.POST(
+      req('/api/handshake/scan', 'POST', { code, idempotencyKey })
+    );
+    const second = await scanRoute.POST(
+      req('/api/handshake/scan', 'POST', { code, idempotencyKey })
+    );
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual(await first.json());
@@ -367,10 +413,23 @@ describe('handshake: repeats, limits and the switch', () => {
     process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE = 'false';
     try {
       asParent();
-      expect((await codeRoute.POST(req('/api/handshake/code', 'POST', {}))).status).toBe(404);
+      expect(
+        (await codeRoute.POST(req('/api/handshake/code', 'POST', {}))).status
+      ).toBe(404);
       asTeacher();
-      expect((await scanRoute.POST(req('/api/handshake/scan', 'POST', { code: '123456', idempotencyKey: key() }))).status).toBe(404);
-      expect((await activeRoute.GET(req('/api/handshake/active'))).status).toBe(404);
+      expect(
+        (
+          await scanRoute.POST(
+            req('/api/handshake/scan', 'POST', {
+              code: '123456',
+              idempotencyKey: key(),
+            })
+          )
+        ).status
+      ).toBe(404);
+      expect((await activeRoute.GET(req('/api/handshake/active'))).status).toBe(
+        404
+      );
       expect(db.rows('handshake_codes')).toHaveLength(0);
     } finally {
       process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE = 'true';
@@ -379,7 +438,9 @@ describe('handshake: repeats, limits and the switch', () => {
 
   it('a family outside the pilot cannot get a code', async () => {
     asParent('parent-99');
-    expect((await codeRoute.POST(req('/api/handshake/code', 'POST', {}))).status).toBe(404);
+    expect(
+      (await codeRoute.POST(req('/api/handshake/code', 'POST', {}))).status
+    ).toBe(404);
   });
 });
 
@@ -394,51 +455,87 @@ describe('handshake: shared record and client answer', () => {
   it('family and teacher see the same record', async () => {
     const id = await endedVisit();
     asParent('parent-1');
-    const family = await (await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).json();
+    const family = await (
+      await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))
+    ).json();
     asTeacher();
-    const teacher = await (await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).json();
+    const teacher = await (
+      await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))
+    ).json();
     expect(family.visit).toEqual(teacher.visit);
-    expect(family.visit).toMatchObject({ studentName: 'Ridhwan', teacherName: 'Tess', durationMinutes: 40 });
+    expect(family.visit).toMatchObject({
+      studentName: 'Ridhwan',
+      teacherName: 'Tess',
+      durationMinutes: 40,
+    });
     expect(JSON.stringify(family)).not.toMatch(/hash/i);
   });
 
   it('one family cannot read another family’s visits', async () => {
     const id = await endedVisit();
     asParent('parent-2');
-    expect((await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).status).toBe(404);
-    const list = await (await visitsRoute.GET(req('/api/handshake/visits'))).json();
+    expect(
+      (await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).status
+    ).toBe(404);
+    const list = await (
+      await visitsRoute.GET(req('/api/handshake/visits'))
+    ).json();
     expect(list.visits).toHaveLength(0);
     asTeacher('user-t2');
-    expect((await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).status).toBe(404);
+    expect(
+      (await visitsRoute.GET(req(`/api/handshake/visits?id=${id}`))).status
+    ).toBe(404);
   });
 
   it('the client answers once; a repeat with the same key returns the first answer', async () => {
     const id = await endedVisit();
     asParent('parent-1');
-    const body = { visitId: id, response: 'question', question: 'Was homework set?', idempotencyKey: 'answer-key-1234' };
-    const first = await responseRoute.POST(req('/api/handshake/response', 'POST', body));
-    const repeat = await responseRoute.POST(req('/api/handshake/response', 'POST', body));
+    const body = {
+      visitId: id,
+      response: 'question',
+      question: 'Was homework set?',
+      idempotencyKey: 'answer-key-1234',
+    };
+    const first = await responseRoute.POST(
+      req('/api/handshake/response', 'POST', body)
+    );
+    const repeat = await responseRoute.POST(
+      req('/api/handshake/response', 'POST', body)
+    );
     expect(first.status).toBe(200);
     expect(await repeat.json()).toEqual(await first.json());
     const other = await responseRoute.POST(
-      req('/api/handshake/response', 'POST', { visitId: id, response: 'agree', idempotencyKey: 'answer-key-5678' })
+      req('/api/handshake/response', 'POST', {
+        visitId: id,
+        response: 'agree',
+        idempotencyKey: 'answer-key-5678',
+      })
     );
     expect(other.status).toBe(409);
-    expect(db.rows('handshake_visits')[0]).toMatchObject({ client_response: 'question', client_question: 'Was homework set?' });
+    expect(db.rows('handshake_visits')[0]).toMatchObject({
+      client_response: 'question',
+      client_question: 'Was homework set?',
+    });
   });
 
   it('another family cannot answer for a visit', async () => {
     const id = await endedVisit();
     asParent('parent-2');
     const res = await responseRoute.POST(
-      req('/api/handshake/response', 'POST', { visitId: id, response: 'agree', idempotencyKey: 'answer-key-9999' })
+      req('/api/handshake/response', 'POST', {
+        visitId: id,
+        response: 'agree',
+        idempotencyKey: 'answer-key-9999',
+      })
     );
     expect(res.status).toBe(404);
   });
 
   it('an admin can act as the family and as the teacher', async () => {
     asAdmin();
-    const res = await codeRoute.POST(req('/api/handshake/code', 'POST', { familyId: 'parent-1' }));
+    const res = await codeRoute.POST(
+      req('/api/handshake/code', 'POST', { familyId: 'parent-1' })
+    );
     expect(res.status).toBe(200);
     const { code } = await res.json();
     expect((await scan({ code })).body.step).toBe('started');
@@ -448,12 +545,18 @@ describe('handshake: shared record and client answer', () => {
 describe('handshake: stand-in links', () => {
   it('a stand-in link shows a code with the stand-in’s name, and stops when revoked', async () => {
     asParent('parent-1');
-    const created = await standinRoute.POST(req('/api/handshake/standin', 'POST', { name: 'Grandma' }));
+    const created = await standinRoute.POST(
+      req('/api/handshake/standin', 'POST', { name: 'Grandma' })
+    );
     expect(created.status).toBe(200);
     const { token, link } = await created.json();
-    expect(JSON.stringify(db.rows('handshake_standin_links'))).not.toContain(token);
+    expect(JSON.stringify(db.rows('handshake_standin_links'))).not.toContain(
+      token
+    );
 
-    const shown = await standinCodeRoute.POST(req('/api/handshake/standin/code', 'POST', { token }));
+    const shown = await standinCodeRoute.POST(
+      req('/api/handshake/standin/code', 'POST', { token })
+    );
     expect(shown.status).toBe(200);
     expect(shown.headers.get('referrer-policy')).toBe('no-referrer');
     const { code } = await shown.json();
@@ -462,15 +565,40 @@ describe('handshake: stand-in links', () => {
     expect(started.body.visit.shownBy).toBe('Grandma');
 
     asParent('parent-1');
-    expect((await standinRoute.DELETE(req(`/api/handshake/standin?id=${link.id}`, 'DELETE'))).status).toBe(200);
-    expect((await standinCodeRoute.POST(req('/api/handshake/standin/code', 'POST', { token }))).status).toBe(404);
+    expect(
+      (
+        await standinRoute.DELETE(
+          req(`/api/handshake/standin?id=${link.id}`, 'DELETE')
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await standinCodeRoute.POST(
+          req('/api/handshake/standin/code', 'POST', { token })
+        )
+      ).status
+    ).toBe(404);
   });
 
   it('another family cannot revoke or list someone’s stand-in link', async () => {
     asParent('parent-1');
-    const { link } = await (await standinRoute.POST(req('/api/handshake/standin', 'POST', { name: 'Nanny' }))).json();
+    const { link } = await (
+      await standinRoute.POST(
+        req('/api/handshake/standin', 'POST', { name: 'Nanny' })
+      )
+    ).json();
     asParent('parent-2');
-    expect((await standinRoute.DELETE(req(`/api/handshake/standin?id=${link.id}`, 'DELETE'))).status).toBe(404);
-    expect((await (await standinRoute.GET(req('/api/handshake/standin'))).json()).links).toHaveLength(0);
+    expect(
+      (
+        await standinRoute.DELETE(
+          req(`/api/handshake/standin?id=${link.id}`, 'DELETE')
+        )
+      ).status
+    ).toBe(404);
+    expect(
+      (await (await standinRoute.GET(req('/api/handshake/standin'))).json())
+        .links
+    ).toHaveLength(0);
   });
 });

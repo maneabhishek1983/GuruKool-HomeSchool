@@ -56,66 +56,77 @@ function scan(qrData: string, extra: Record<string, unknown> = {}) {
   );
 }
 
-describe('POST /api/teacher-sessions/scan (QR)', () => {
-  it('checks in on the first scan and out on the second', async () => {
-    db = new FakeDb({
-      teacher_qr_codes: [qr(CODE)],
-      students: [{ id: 'student-1', name: 'Ridhwan' }],
+describe.each(['off', 'on'])('with the handshake flag %s', flag => {
+  beforeAll(() => {
+    process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE = flag === 'on' ? 'true' : 'false';
+  });
+  afterAll(() => {
+    delete process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE;
+  });
+
+  describe('POST /api/teacher-sessions/scan (QR)', () => {
+    it('checks in on the first scan and out on the second', async () => {
+      db = new FakeDb({
+        teacher_qr_codes: [qr(CODE)],
+        students: [{ id: 'student-1', name: 'Ridhwan' }],
+      });
+
+      const first = await scan(`GK:${CODE}`);
+      expect(first.status).toBe(200);
+      expect(await first.json()).toMatchObject({ action: 'check_in' });
+      const opened = db.rows('teacher_sessions')[0];
+      expect(opened).toMatchObject({
+        teacher_id: 'teacher-1',
+        student_id: 'student-1',
+        parent_id: 'parent-1',
+        verification_method: 'qr_code',
+        status: 'checked-in',
+      });
+
+      const second = await scan(`GK:${CODE}`);
+      expect(second.status).toBe(200);
+      expect(await second.json()).toMatchObject({ action: 'check_out' });
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+      expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
+      expect(db.rows('teacher_sessions')[0]?.status).toBe('checked-out');
     });
 
-    const first = await scan(`GK:${CODE}`);
-    expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ action: 'check_in' });
-    const opened = db.rows('teacher_sessions')[0];
-    expect(opened).toMatchObject({
-      teacher_id: 'teacher-1',
-      student_id: 'student-1',
-      parent_id: 'parent-1',
-      verification_method: 'qr_code',
-      status: 'checked-in',
+    it('refuses an unknown or inactive code', async () => {
+      db = new FakeDb({
+        teacher_qr_codes: [{ ...qr(CODE), is_active: false }],
+      });
+      expect((await scan(`GK:${CODE}`)).status).toBe(400);
+      expect((await scan('not-a-code')).status).toBe(400);
+      expect(db.rows('teacher_sessions')).toHaveLength(0);
     });
 
-    const second = await scan(`GK:${CODE}`);
-    expect(second.status).toBe(200);
-    expect(await second.json()).toMatchObject({ action: 'check_out' });
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
-    expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
-    expect(db.rows('teacher_sessions')[0]?.status).toBe('checked-out');
-  });
-
-  it('refuses an unknown or inactive code', async () => {
-    db = new FakeDb({ teacher_qr_codes: [{ ...qr(CODE), is_active: false }] });
-    expect((await scan(`GK:${CODE}`)).status).toBe(400);
-    expect((await scan('not-a-code')).status).toBe(400);
-    expect(db.rows('teacher_sessions')).toHaveLength(0);
-  });
-
-  it("refuses another teacher's code", async () => {
-    db = new FakeDb({ teacher_qr_codes: [qr(CODE, 'teacher-2')] });
-    expect((await scan(`GK:${CODE}`)).status).toBe(403);
-    expect(db.rows('teacher_sessions')).toHaveLength(0);
-  });
-
-  it("will not check out with another family's code", async () => {
-    db = new FakeDb({
-      teacher_qr_codes: [qr(CODE), qr(OTHER_CODE, 'teacher-1', 'parent-2')],
+    it("refuses another teacher's code", async () => {
+      db = new FakeDb({ teacher_qr_codes: [qr(CODE, 'teacher-2')] });
+      expect((await scan(`GK:${CODE}`)).status).toBe(403);
+      expect(db.rows('teacher_sessions')).toHaveLength(0);
     });
-    expect((await scan(`GK:${CODE}`)).status).toBe(200);
-    const wrong = await scan(`GK:${OTHER_CODE}`, { sessionType: 'sign_out' });
-    expect(wrong.status).toBe(409);
-    expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
-  });
 
-  it('will not open a second session when sign_in is forced', async () => {
-    db = new FakeDb({ teacher_qr_codes: [qr(CODE)] });
-    expect((await scan(`GK:${CODE}`)).status).toBe(200);
-    const again = await scan(`GK:${CODE}`, { sessionType: 'sign_in' });
-    expect(again.status).toBe(409);
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
-  });
+    it("will not check out with another family's code", async () => {
+      db = new FakeDb({
+        teacher_qr_codes: [qr(CODE), qr(OTHER_CODE, 'teacher-1', 'parent-2')],
+      });
+      expect((await scan(`GK:${CODE}`)).status).toBe(200);
+      const wrong = await scan(`GK:${OTHER_CODE}`, { sessionType: 'sign_out' });
+      expect(wrong.status).toBe(409);
+      expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
+    });
 
-  it('rejects an invalid body', async () => {
-    db = new FakeDb({});
-    expect((await scan('')).status).toBe(400);
+    it('will not open a second session when sign_in is forced', async () => {
+      db = new FakeDb({ teacher_qr_codes: [qr(CODE)] });
+      expect((await scan(`GK:${CODE}`)).status).toBe(200);
+      const again = await scan(`GK:${CODE}`, { sessionType: 'sign_in' });
+      expect(again.status).toBe(409);
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+    });
+
+    it('rejects an invalid body', async () => {
+      db = new FakeDb({});
+      expect((await scan('')).status).toBe(400);
+    });
   });
 });

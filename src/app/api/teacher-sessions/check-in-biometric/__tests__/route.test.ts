@@ -92,57 +92,66 @@ function post(
   );
 }
 
-describe('POST /api/teacher-sessions/check-in-biometric', () => {
-  beforeEach(() => {
-    assertionOk = true;
+describe.each(['off', 'on'])('with the handshake flag %s', flag => {
+  beforeAll(() => {
+    process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE = flag === 'on' ? 'true' : 'false';
+  });
+  afterAll(() => {
+    delete process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE;
   });
 
-  it('checks in at home, then checks out', async () => {
-    db = new FakeDb({});
-    const first = await post('check_in');
-    expect(first.status).toBe(200);
-    expect(db.rows('teacher_sessions')[0]).toMatchObject({
-      verification_method: 'biometric',
-      status: 'checked-in',
-      parent_id: 'parent-1',
+  describe('POST /api/teacher-sessions/check-in-biometric', () => {
+    beforeEach(() => {
+      assertionOk = true;
     });
-    const second = await post('check_out');
-    expect(second.status).toBe(200);
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
-    expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
-  });
 
-  it('refuses away from home and opens nothing', async () => {
-    db = new FakeDb({});
-    const res = await post('check_in', {
-      latitude: 51.6,
-      longitude: -0.9,
-      accuracy: 10,
+    it('checks in at home, then checks out', async () => {
+      db = new FakeDb({});
+      const first = await post('check_in');
+      expect(first.status).toBe(200);
+      expect(db.rows('teacher_sessions')[0]).toMatchObject({
+        verification_method: 'biometric',
+        status: 'checked-in',
+        parent_id: 'parent-1',
+      });
+      const second = await post('check_out');
+      expect(second.status).toBe(200);
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+      expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
     });
-    expect(res.status).toBe(403);
-    expect(db.rows('teacher_sessions')).toHaveLength(0);
-  });
 
-  it('refuses a location that is too vague', async () => {
-    db = new FakeDb({});
-    const res = await post('check_in', { ...HOME, accuracy: 5000 });
-    expect(res.status).toBe(403);
-    expect(db.rows('teacher_sessions')).toHaveLength(0);
-  });
+    it('refuses away from home and opens nothing', async () => {
+      db = new FakeDb({});
+      const res = await post('check_in', {
+        latitude: 51.6,
+        longitude: -0.9,
+        accuracy: 10,
+      });
+      expect(res.status).toBe(403);
+      expect(db.rows('teacher_sessions')).toHaveLength(0);
+    });
 
-  it('refuses when the phone unlock fails', async () => {
-    db = new FakeDb({});
-    assertionOk = false;
-    const res = await post('check_in');
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(db.rows('teacher_sessions')).toHaveLength(0);
-  });
+    it('refuses a location that is too vague', async () => {
+      db = new FakeDb({});
+      const res = await post('check_in', { ...HOME, accuracy: 5000 });
+      expect(res.status).toBe(403);
+      expect(db.rows('teacher_sessions')).toHaveLength(0);
+    });
 
-  it('will not check out with nothing open, or check in twice', async () => {
-    db = new FakeDb({});
-    expect((await post('check_out')).status).toBe(409);
-    expect((await post('check_in')).status).toBe(200);
-    expect((await post('check_in')).status).toBe(409);
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
+    it('refuses when the phone unlock fails', async () => {
+      db = new FakeDb({});
+      assertionOk = false;
+      const res = await post('check_in');
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(db.rows('teacher_sessions')).toHaveLength(0);
+    });
+
+    it('will not check out with nothing open, or check in twice', async () => {
+      db = new FakeDb({});
+      expect((await post('check_out')).status).toBe(409);
+      expect((await post('check_in')).status).toBe(200);
+      expect((await post('check_in')).status).toBe(409);
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+    });
   });
 });
