@@ -1,10 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
-// Activity types are now handled locally with string type
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, MessageSquareQuote, NotebookPen, X } from 'lucide-react';
+import {
+  COOPERATION_SCALE,
+  behaviourOf,
+  categoryLabel,
+  cooperationOf,
+} from '@/lib/lesson-notes';
 
-// Local interface to avoid import issues
+const STROKE = 1.75;
+
 interface DataSheet {
   id: string;
   studentId: string;
@@ -20,7 +27,7 @@ interface DataSheet {
     areasForImprovement: string[];
   };
   challenges?: { description: string }[];
-  prompts?: any[];
+  prompts?: unknown[];
   notes?: string;
   isTemplate?: boolean;
   templateName?: string;
@@ -47,31 +54,167 @@ interface DataSheetsViewerProps {
   onClose: () => void;
 }
 
+function longDay(date: string): string {
+  return new Date(date).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+}
+
+function CooperationPill({ value }: { value?: string | undefined }) {
+  const c = cooperationOf(value);
+  if (!c) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+      style={{ background: c.bg, color: c.fg }}
+    >
+      <span
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ background: c.dot }}
+        aria-hidden="true"
+      />
+      {c.label}
+    </span>
+  );
+}
+
+/** One lesson's notes. */
+function LessonCard({
+  sheet,
+  open,
+  onToggle,
+}: {
+  sheet: DataSheet;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const done = sheet.activities.filter(a => a.completed !== false);
+  const withComments = done.filter(a => a.observations?.trim()).length;
+
+  return (
+    <li className="rounded-2xl border border-gk-line bg-white">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-start justify-between gap-3 p-4 text-left sm:p-5"
+      >
+        <span className="min-w-0">
+          <span className="block font-display font-bold text-gk-ink">
+            {longDay(sheet.date)}
+          </span>
+          <span className="tabular mt-0.5 block text-sm text-gk-muted">
+            {done.length} {done.length === 1 ? 'activity' : 'activities'}
+            {withComments > 0 &&
+              ` · ${withComments} ${withComments === 1 ? 'comment' : 'comments'}`}
+          </span>
+          {!open && done.length > 0 && (
+            <span className="mt-2 flex gap-1" aria-hidden="true">
+              {done.slice(0, 12).map((a, i) => (
+                <span
+                  key={i}
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    background:
+                      cooperationOf(a.cooperationLevel)?.dot ?? '#CBD5E1',
+                  }}
+                />
+              ))}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          size={20}
+          strokeWidth={STROKE}
+          aria-hidden="true"
+          className={`mt-1 flex-none text-gk-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div className="border-t border-gk-line px-4 pb-4 sm:px-5">
+          <ul className="divide-y divide-gk-line">
+            {done.map((a, i) => {
+              const b = behaviourOf(a.behaviour);
+              return (
+                <li
+                  key={`${a.activityId ?? a.activityName}-${i}`}
+                  className="py-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <p className="font-semibold text-gk-ink">
+                      {a.activityName}
+                      <span className="ml-2 text-xs font-normal text-gk-subtle">
+                        {categoryLabel(a.activityType)}
+                      </span>
+                    </p>
+                    <CooperationPill value={a.cooperationLevel} />
+                  </div>
+                  {b && <p className="mt-1 text-sm text-gk-muted">{b.label}</p>}
+                  {(a.observations || a.description) && (
+                    <p className="mt-2 flex gap-2 rounded-xl bg-gk-canvas p-3 text-sm text-gk-ink">
+                      <MessageSquareQuote
+                        size={16}
+                        strokeWidth={STROKE}
+                        className="mt-0.5 flex-none text-gk-subtle"
+                        aria-hidden="true"
+                      />
+                      {a.observations || a.description}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+
+          {sheet.notes && (
+            <div className="mt-2 rounded-xl bg-gk-brand-tint p-3 text-sm text-gk-ink">
+              <p className="font-semibold">Tutor&apos;s note</p>
+              <p className="mt-1">{sheet.notes}</p>
+            </div>
+          )}
+          {sheet.challenges && sheet.challenges.length > 0 && (
+            <div className="mt-2 rounded-xl bg-gk-wait-bg p-3 text-sm text-gk-wait-fg">
+              <p className="font-semibold">Challenges</p>
+              <ul className="mt-1 list-disc pl-5">
+                {sheet.challenges.map((c, i) => (
+                  <li key={i}>{c.description}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * A child's lesson notes as a slide-over: how co-operation has gone overall,
+ * what has been practised most (with the last five lessons as dots), then
+ * each lesson, newest first.
+ */
 export const DataSheetsViewer: React.FC<DataSheetsViewerProps> = ({
   studentId,
   studentName,
   onClose,
 }) => {
   const [dataSheets, setDataSheets] = useState<DataSheet[]>([]);
-  const [selectedSheet, setSelectedSheet] = useState<DataSheet | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'activities' | 'progress'
-  >('overview');
 
   const loadDataSheets = useCallback(async () => {
     setLoading(true);
     try {
-      // Use the API endpoint instead of the client-side service
       const response = await fetch(
         `/api/data-sheets/student?studentId=${studentId}`
       );
       if (response.ok) {
-        const sheets = await response.json();
+        const sheets: DataSheet[] = await response.json();
         setDataSheets(sheets);
-        if (sheets.length > 0 && sheets[0]) {
-          setSelectedSheet(sheets[0]);
-        }
+        if (sheets[0]) setOpenId(sheets[0].id);
       } else {
         console.error('Failed to fetch data sheets');
       }
@@ -86,353 +229,261 @@ export const DataSheetsViewer: React.FC<DataSheetsViewerProps> = ({
     loadDataSheets();
   }, [loadDataSheets]);
 
-  const getActivityTypeColor = (type: string) => {
-    const colors: Record<string, string> = {
-      // Original activity types
-      sensory: 'bg-purple-100 text-purple-800',
-      writing: 'bg-blue-100 text-blue-800',
-      communication: 'bg-green-100 text-green-800',
-      social: 'bg-yellow-100 text-yellow-800',
-      academics: 'bg-red-100 text-red-800',
-      academic: 'bg-red-100 text-red-800',
-      // New category types from DataSheetsManager
-      socialization: 'bg-purple-100 text-purple-800',
-      physical_education: 'bg-orange-100 text-orange-800',
-      extracurricular: 'bg-teal-100 text-teal-800',
-      community: 'bg-indigo-100 text-indigo-800',
-      motor: 'bg-pink-100 text-pink-800',
-    };
-    return colors[type] || 'bg-gray-100 text-gray-800';
-  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const getRatingStars = (rating: number) => {
-    return '★'.repeat(rating) + '☆'.repeat(5 - rating);
-  };
+  const sheets = useMemo(
+    () =>
+      dataSheets
+        .filter(s => !s.isTemplate)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [dataSheets]
+  );
+  const all = sheets.flatMap(s =>
+    s.activities
+      .filter(a => a.completed !== false)
+      .map(a => ({ ...a, date: s.date }))
+  );
+  const mix = COOPERATION_SCALE.map(c => ({
+    ...c,
+    count: all.filter(a => a.cooperationLevel === c.value).length,
+  }));
+  const rated = mix.reduce((n, c) => n + c.count, 0);
 
-  if (loading) {
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div className="bg-white rounded-lg p-8">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading data sheets...</p>
-        </div>
-      </div>
-    );
-  }
+  // Most practised: name → cooperation of each time, oldest first.
+  const practised = useMemo(() => {
+    const byName = new Map<
+      string,
+      { type: string; levels: (string | undefined)[] }
+    >();
+    [...all].reverse().forEach(a => {
+      const entry = byName.get(a.activityName) ?? {
+        type: a.activityType,
+        levels: [],
+      };
+      entry.levels.push(a.cooperationLevel);
+      byName.set(a.activityName, entry);
+    });
+    return [...byName.entries()]
+      .sort((a, b) => b[1].levels.length - a[1].levels.length)
+      .slice(0, 5);
+  }, [all]);
+
+  const firstName = studentName.split(' ')[0];
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex justify-between items-center p-6 border-b border-gray-200">
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <motion.div
+        className="absolute inset-0 bg-gk-ink/40"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <motion.aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lesson-notes-title"
+        initial={{ x: 40, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ duration: 0.18, ease: 'easeOut' }}
+        className="relative flex h-full w-full max-w-xl flex-col bg-gk-canvas shadow-xl"
+      >
+        <header className="flex items-start justify-between gap-3 border-b border-gk-line bg-white px-5 py-4 sm:px-6">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">
-              Data Sheets - {studentName}
+            <h2
+              id="lesson-notes-title"
+              className="font-display text-xl font-bold text-gk-ink"
+            >
+              Lesson notes
             </h2>
-            <p className="text-gray-600 mt-1">
-              {dataSheets.length} data sheet{dataSheets.length !== 1 ? 's' : ''}{' '}
-              available
-            </p>
+            <p className="text-sm text-gk-muted">{studentName}</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+            aria-label="Close"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-gk-muted hover:bg-slate-100 hover:text-gk-ink"
           >
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
+            <X size={20} strokeWidth={STROKE} aria-hidden="true" />
           </button>
-        </div>
+        </header>
 
-        <div className="flex h-[calc(90vh-120px)]">
-          {/* Sidebar - Data Sheets List */}
-          <div className="w-1/3 border-r border-gray-200 overflow-y-auto">
-            <div className="p-4">
-              <h3 className="font-semibold text-gray-900 mb-4">Data Sheets</h3>
-              {dataSheets.length === 0 ? (
-                <div className="text-center py-8">
-                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <svg
-                      className="w-8 h-8 text-gray-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </div>
-                  <p className="text-gray-600">No data sheets available</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {dataSheets.map(sheet => (
-                    <motion.div
-                      key={sheet.id}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => setSelectedSheet(sheet)}
-                      className={`p-4 rounded-lg border cursor-pointer transition-colors ${
-                        selectedSheet?.id === sheet.id
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h4 className="font-medium text-gray-900">
-                            {sheet.title}
-                          </h4>
-                          <p className="text-sm text-gray-600">
-                            {new Date(sheet.date).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                          {sheet.activities.length} activities
-                        </span>
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
-              )}
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          {loading ? (
+            <div className="space-y-3" aria-busy="true" aria-label="Loading">
+              {[0, 1, 2].map(i => (
+                <div
+                  key={i}
+                  className="h-24 animate-pulse rounded-2xl bg-white"
+                />
+              ))}
             </div>
-          </div>
-
-          {/* Main Content - Selected Data Sheet */}
-          <div className="flex-1 overflow-y-auto">
-            {selectedSheet ? (
-              <div className="p-6">
-                {/* Tabs */}
-                <div className="flex space-x-4 mb-6 border-b border-gray-200">
-                  {[
-                    { id: 'overview', label: 'Overview' },
-                    { id: 'activities', label: 'Activities' },
-                    { id: 'progress', label: 'Progress' },
-                  ].map(tab => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveTab(tab.id as any)}
-                      className={`pb-2 px-1 border-b-2 font-medium text-sm ${
-                        activeTab === tab.id
-                          ? 'border-blue-500 text-blue-600'
-                          : 'border-transparent text-gray-500 hover:text-gray-700'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Tab Content */}
-                {activeTab === 'overview' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="space-y-6"
-                  >
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                        {selectedSheet.title}
-                      </h3>
-                      <p className="text-gray-600">
-                        {selectedSheet.description}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="bg-gray-50 rounded-lg p-4">
-                        <h4 className="font-medium text-gray-900 mb-2">
-                          Activities
-                        </h4>
-                        <p className="text-2xl font-bold text-blue-600">
-                          {selectedSheet.activities.length}
-                        </p>
-                      </div>
-                      <div className="bg-gray-50 rounded-lg p-4">
-                        <h4 className="font-medium text-gray-900 mb-2">Date</h4>
-                        <p className="text-sm text-gray-600">
-                          {new Date(selectedSheet.date).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="bg-gray-50 rounded-lg p-4">
-                        <h4 className="font-medium text-gray-900 mb-2">
-                          Status
-                        </h4>
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                          Completed
-                        </span>
-                      </div>
-                    </div>
-
-                    {selectedSheet.notes && (
-                      <div>
-                        <h4 className="font-medium text-gray-900 mb-2">
-                          Notes
-                        </h4>
-                        <p className="text-gray-600 bg-gray-50 rounded-lg p-4">
-                          {selectedSheet.notes}
-                        </p>
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-
-                {activeTab === 'activities' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="space-y-4"
-                  >
-                    {selectedSheet.activities.map((activity, index) => (
-                      <div
-                        key={index}
-                        className="border border-gray-200 rounded-lg p-4"
-                      >
-                        <div className="flex justify-between items-start mb-3">
-                          <div>
-                            <h4 className="font-medium text-gray-900">
-                              {activity.activityName}
-                            </h4>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getActivityTypeColor(activity.activityType)}`}
-                            >
-                              {activity.activityType}
-                            </span>
-                          </div>
-                          {activity.rating && (
-                            <div className="text-right">
-                              <p className="text-sm text-gray-600">Rating</p>
-                              <p className="text-yellow-500 font-medium">
-                                {getRatingStars(activity.rating)}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {activity.description && (
-                          <p className="text-gray-600 mb-3">
-                            {activity.description}
-                          </p>
-                        )}
-
-                        {activity.observations && (
-                          <div className="bg-blue-50 rounded-lg p-3">
-                            <h5 className="font-medium text-blue-900 mb-1">
-                              Observations
-                            </h5>
-                            <p className="text-blue-800 text-sm">
-                              {activity.observations}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </motion.div>
-                )}
-
-                {activeTab === 'progress' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="space-y-6"
-                  >
-                    <div className="bg-gray-50 rounded-lg p-6">
-                      <h4 className="font-medium text-gray-900 mb-4">
-                        Progress Summary
-                      </h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <p className="text-sm text-gray-600">
-                            Overall Progress
-                          </p>
-                          <p className="text-2xl font-bold text-green-600">
-                            {selectedSheet.progressSummary?.overallProgress ||
-                              85}
-                            %
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-sm text-gray-600">
-                            Activities Completed
-                          </p>
-                          <p className="text-2xl font-bold text-blue-600">
-                            {
-                              selectedSheet.activities.filter(
-                                a => a.status === 'completed'
-                              ).length
-                            }
-                            /{selectedSheet.activities.length}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {selectedSheet.challenges &&
-                      selectedSheet.challenges.length > 0 && (
-                        <div>
-                          <h4 className="font-medium text-gray-900 mb-3">
-                            Challenges
-                          </h4>
-                          <div className="space-y-2">
-                            {selectedSheet.challenges.map(
-                              (challenge, index) => (
-                                <div
-                                  key={index}
-                                  className="bg-yellow-50 border border-yellow-200 rounded-lg p-3"
-                                >
-                                  <p className="text-yellow-800 text-sm">
-                                    {challenge.description}
-                                  </p>
-                                </div>
-                              )
-                            )}
-                          </div>
-                        </div>
-                      )}
-                  </motion.div>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center justify-center h-full">
-                <div className="text-center">
-                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <svg
-                      className="w-8 h-8 text-gray-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </div>
-                  <p className="text-gray-600">
-                    Select a data sheet to view details
+          ) : sheets.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-8 text-center">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gk-brand-tint">
+                <NotebookPen
+                  size={22}
+                  strokeWidth={STROKE}
+                  className="text-gk-brand"
+                  aria-hidden="true"
+                />
+              </span>
+              <p className="mt-3 font-display text-lg font-bold text-gk-ink">
+                No lesson notes yet
+              </p>
+              <ol className="mx-auto mt-3 max-w-xs space-y-2 text-left text-sm text-gk-muted">
+                <li>
+                  <span className="font-semibold text-gk-ink">1.</span> On{' '}
+                  {firstName}&apos;s card, open &ldquo;What tutors record&rdquo;
+                  and choose the activities.
+                </li>
+                <li>
+                  <span className="font-semibold text-gk-ink">2.</span> After
+                  each lesson the tutor notes how each one went. It shows up
+                  here.
+                </li>
+              </ol>
+            </div>
+          ) : (
+            <>
+              {/* How it's going */}
+              <section className="rounded-2xl border border-gk-line bg-white p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-display font-bold text-gk-ink">
+                    How it&apos;s going
+                  </h3>
+                  <p className="tabular text-sm text-gk-muted">
+                    {sheets.length} {sheets.length === 1 ? 'lesson' : 'lessons'}{' '}
+                    · {all.length}{' '}
+                    {all.length === 1 ? 'activity' : 'activities'}
                   </p>
                 </div>
-              </div>
-            )}
-          </div>
+                {rated > 0 ? (
+                  <>
+                    <div
+                      className="mt-4 flex h-3 overflow-hidden rounded-full bg-slate-100"
+                      role="img"
+                      aria-label={`Co-operation across all activities: ${mix
+                        .filter(c => c.count)
+                        .map(c => `${c.label} ${c.count}`)
+                        .join(', ')}`}
+                    >
+                      {mix.map(c =>
+                        c.count ? (
+                          <span
+                            key={c.value}
+                            style={{
+                              width: `${(c.count / rated) * 100}%`,
+                              background: c.dot,
+                            }}
+                          />
+                        ) : null
+                      )}
+                    </div>
+                    <ul
+                      className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gk-muted"
+                      aria-hidden="true"
+                    >
+                      {mix
+                        .filter(c => c.count)
+                        .reverse()
+                        .map(c => (
+                          <li
+                            key={c.value}
+                            className="flex items-center gap-1.5"
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ background: c.dot }}
+                            />
+                            {c.label}
+                            <span className="tabular font-semibold text-gk-ink">
+                              {c.count}
+                            </span>
+                          </li>
+                        ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-gk-muted">
+                    No co-operation ratings yet.
+                  </p>
+                )}
+
+                {practised.length > 0 && (
+                  <>
+                    <h4 className="mt-5 text-sm font-semibold text-gk-muted">
+                      Practised most
+                    </h4>
+                    <ul className="mt-2 divide-y divide-gk-line">
+                      {practised.map(([name, { type, levels }]) => (
+                        <li
+                          key={name}
+                          className="flex items-center justify-between gap-3 py-2"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-gk-ink">
+                              {name}
+                            </span>
+                            <span className="text-xs text-gk-subtle">
+                              {categoryLabel(type)} ·{' '}
+                              <span className="tabular">{levels.length}×</span>
+                            </span>
+                          </span>
+                          <span
+                            className="flex flex-none items-center gap-1"
+                            role="img"
+                            aria-label={`Last ${Math.min(5, levels.length)} times: ${levels
+                              .slice(-5)
+                              .map(l => cooperationOf(l)?.label ?? 'not rated')
+                              .join(', ')}`}
+                          >
+                            {levels.slice(-5).map((l, i) => (
+                              <span
+                                key={i}
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{
+                                  background:
+                                    cooperationOf(l)?.dot ?? '#CBD5E1',
+                                }}
+                              />
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+
+              {/* Lessons */}
+              <h3 className="mb-3 mt-6 font-display font-bold text-gk-ink">
+                Lessons
+              </h3>
+              <ul className="space-y-3">
+                <AnimatePresence initial={false}>
+                  {sheets.map(sheet => (
+                    <LessonCard
+                      key={sheet.id}
+                      sheet={sheet}
+                      open={openId === sheet.id}
+                      onToggle={() =>
+                        setOpenId(id => (id === sheet.id ? null : sheet.id))
+                      }
+                    />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </>
+          )}
         </div>
-      </div>
+      </motion.aside>
     </div>
   );
 };
+
+export default DataSheetsViewer;

@@ -108,6 +108,39 @@ export const GET = requireTeacherOrAdmin(
         ),
       ].sort();
 
+      // The activities each parent chose for lesson notes, so the tutor's
+      // sheet can list them (read-only, assigned children only).
+      const ACTIVITY_FIELDS = [
+        'selectedAcademicActivities',
+        'selectedWritingActivities',
+        'selectedCommunicationActivities',
+        'selectedSocialActivities',
+        'selectedMotorActivities',
+        'selectedSensoryActivities',
+      ];
+      const activitiesById = new Map<string, Record<string, string[]>>();
+      if (assigned.length > 0) {
+        const { data: prefRows } = await db
+          .from('students')
+          .select('id, learning_preferences')
+          .in(
+            'id',
+            assigned.map(s => s.id)
+          );
+        for (const row of prefRows ?? []) {
+          const prefs = ((row as { learning_preferences?: unknown })
+            .learning_preferences ?? {}) as Record<string, unknown>;
+          const lists: Record<string, string[]> = {};
+          for (const field of ACTIVITY_FIELDS) {
+            const value = prefs[field];
+            lists[field] = Array.isArray(value)
+              ? value.filter((v): v is string => typeof v === 'string')
+              : [];
+          }
+          activitiesById.set(String((row as { id: string }).id), lists);
+        }
+      }
+
       const students = assigned.map(student => ({
         id: student.id,
         name: student.name,
@@ -118,6 +151,7 @@ export const GET = requireTeacherOrAdmin(
         // this endpoint.
         progress: 0,
         hasQrCode: studentsWithQr.has(student.id),
+        activities: activitiesById.get(student.id) ?? {},
       }));
 
       return NextResponse.json({
