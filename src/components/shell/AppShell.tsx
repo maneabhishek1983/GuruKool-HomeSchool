@@ -14,6 +14,13 @@ import {
   type ShellArea,
 } from './nav';
 import { LiveLessonBar } from './LiveLessonBar';
+import { TimesheetService } from '@/services/timesheet.service';
+import {
+  formatHm,
+  startOfTerm,
+  termLabel,
+  visitMinutes,
+} from '@/components/parent/home/format';
 
 const ICON_STROKE = 1.75;
 
@@ -125,6 +132,44 @@ function AccountMenu({
   );
 }
 
+/** This term so far, for the parent sidebar: hours and visits. */
+function TermSummary({ userId }: { userId: string }) {
+  const [stats, setStats] = useState<{
+    minutes: number;
+    visits: number;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    TimesheetService.getParentTimesheet(userId, startOfTerm())
+      .then(entries => {
+        if (cancelled) return;
+        setStats({
+          minutes: entries.reduce((m, e) => m + visitMinutes(e), 0),
+          visits: entries.length,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  if (!stats) return null;
+  return (
+    <div className="mb-3 rounded-xl border border-gk-hairline bg-gk-canvas/70 p-3.5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-gk-subtle">
+        {termLabel()}
+      </p>
+      <p className="tabular mt-1 font-display text-lg font-semibold text-gk-ink">
+        {formatHm(stats.minutes)}
+      </p>
+      <p className="tabular text-xs text-gk-muted">
+        {stats.visits} {stats.visits === 1 ? 'visit' : 'visits'} so far
+      </p>
+    </div>
+  );
+}
+
 /**
  * The app frame for signed-in people: a left menu on wide screens, a top
  * bar and bottom menu on phones. Pages render inside it on the warm canvas.
@@ -145,7 +190,7 @@ export function AppShell({
     <div className="gk-canvas-wash min-h-screen text-gk-ink">
       {/* Wide screens: left menu */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-gk-hairline bg-white/80 px-3 py-6 backdrop-blur lg:flex">
-        <div className="px-3">
+        <div className="px-3 pt-1">
           <BrandMark label={PORTAL_LABEL[area]} />
         </div>
         <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
@@ -159,7 +204,7 @@ export function AppShell({
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gk-brand ${
                   active
-                    ? 'bg-gk-brand-tint font-semibold text-gk-brand'
+                    ? 'bg-gk-brand/[0.08] font-semibold text-gk-brand'
                     : 'text-gk-muted hover:bg-slate-100/80 hover:text-gk-ink'
                 }`}
               >
@@ -176,6 +221,7 @@ export function AppShell({
           })}
         </nav>
         <div className="mt-auto pt-3">
+          {area === 'parent' && user?.id && <TermSummary userId={user.id} />}
           <AccountMenu area={area} variant="card" />
         </div>
       </aside>

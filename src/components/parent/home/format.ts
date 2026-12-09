@@ -58,3 +58,30 @@ export function visitMinutes(
     : now;
   return Math.max(0, (end - start) / 60000);
 }
+
+/** 2h 09m – compact hours for headline figures. */
+export function formatHm(total: number): string {
+  const minutes = Math.max(0, Math.round(total));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h === 0 ? `${m}m` : `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+/** The English school term a date falls in (approximate, by month). */
+export function termLabel(now = new Date()): string {
+  const month = now.getMonth(); // 0 = January
+  if (month >= 8) return 'Autumn term';
+  if (month <= 2) return 'Spring term';
+  if (month <= 6) return 'Summer term';
+  return 'Summer holidays';
+}
+
+/** First day of the current English school term (approximate, by month). */
+export function startOfTerm(now = new Date()): Date {
+  const y = now.getFullYear();
+  const month = now.getMonth();
+  if (month >= 8) return new Date(y, 8, 1);
+  if (month <= 2) return new Date(y, 0, 1);
+  if (month <= 6) return new Date(y, 3, 1);
+  return new Date(y, 6, 20);
+}

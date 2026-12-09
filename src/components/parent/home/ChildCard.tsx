@@ -14,7 +14,7 @@ import type { TimesheetEntry } from '@/services/timesheet.service';
 import StudentProfileCard from '@/components/parent/StudentProfileCard';
 import FaceRecognitionSetting from '@/components/parent/FaceRecognitionSetting';
 import HomeLocationSetting from '@/components/parent/HomeLocationSetting';
-import { formatDay, formatMinutes, startOfMonth, visitMinutes } from './format';
+import { formatDay, formatHm, startOfMonth, visitMinutes } from './format';
 import ActivitiesPanel from './ActivitiesPanel';
 import { toneFor, type ChildTone } from './tones';
 
@@ -130,6 +130,7 @@ export default function ChildCard({
   onSaveActivities,
 }: ChildCardProps) {
   const [showPlan, setShowPlan] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
 
   const visits = sessions.filter(s => s.student_id === student.id);
   const monthStart = startOfMonth().getTime();
@@ -148,25 +149,25 @@ export default function ChildCard({
   return (
     <article
       id={`child-${student.id}`}
-      className="flex scroll-mt-24 flex-col rounded-2xl border border-gk-hairline bg-white shadow-gk-card"
+      className="flex scroll-mt-24 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)]"
     >
-      {/* Header zone */}
+      {/* 1. Tinted header band */}
       <div
-        className="flex items-center gap-4 rounded-t-2xl border-b border-gk-hairline px-5 py-4 sm:px-6"
+        className="flex items-center gap-4 border-b border-slate-100 px-6 py-5"
         style={{ background: tone.zone }}
       >
         <span
           aria-hidden="true"
-          className="flex h-11 w-11 flex-none items-center justify-center rounded-full font-display text-lg font-bold ring-2 ring-white"
+          className="flex h-11 w-11 flex-none items-center justify-center rounded-full font-display text-lg font-semibold ring-2 ring-white"
           style={{ background: tone.bg, color: tone.fg }}
         >
           {student.name.charAt(0).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-lg font-semibold tracking-tight text-gk-ink">
+          <h3 className="truncate font-display text-lg font-bold tracking-tight text-gk-ink">
             {student.name}
           </h3>
-          <p className="truncate text-sm text-gk-muted">
+          <p className="truncate text-[13px] text-gk-muted">
             <span className="tabular">{student.age}</span> years ·{' '}
             {student.academicStandard?.name ?? student.grade}
           </p>
@@ -174,138 +175,172 @@ export default function ChildCard({
         <CardMenu name={student.name} onEdit={onEdit} onDelete={onDelete} />
       </div>
 
-      <div className="flex flex-col gap-5 p-5 sm:p-6">
-        {/* Metric tiles */}
-        <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-gk-canvas px-4 py-3">
-            <dt className="text-xs font-medium text-gk-subtle">This month</dt>
-            <dd className="tabular mt-1 font-display text-lg font-semibold text-gk-ink">
-              {formatMinutes(monthMinutes)}
-            </dd>
-          </div>
-          <div className="rounded-xl bg-gk-canvas px-4 py-3">
-            <dt className="text-xs font-medium text-gk-subtle">Last visit</dt>
-            <dd className="tabular mt-1 font-display text-lg font-semibold text-gk-ink">
-              {last ? formatDay(last.check_in_time) : 'None yet'}
-            </dd>
-          </div>
-        </dl>
+      {/* 2. Inset metric strip */}
+      <dl className="grid grid-cols-2 gap-3 px-6 pt-5">
+        <div className="rounded-xl border border-slate-200/50 bg-[#F8F8F6] p-3.5">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-gk-subtle">
+            This month
+          </dt>
+          <dd className="tabular mt-1 font-display text-lg font-bold text-gk-ink">
+            {formatHm(monthMinutes)}
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-200/50 bg-[#F8F8F6] p-3.5">
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-gk-subtle">
+            Last session
+          </dt>
+          <dd className="tabular mt-1.5 text-[15px] font-semibold text-gk-ink">
+            {last ? formatDay(last.check_in_time) : 'None yet'}
+          </dd>
+        </div>
+      </dl>
 
-        {typeof progress === 'number' && progress > 0 && (
-          <div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gk-muted">Planned activities done</span>
-              <span className="tabular font-semibold text-gk-ink">
-                {progress}%
-              </span>
-            </div>
+      {typeof progress === 'number' && progress > 0 && (
+        <div className="px-6 pt-4">
+          <div className="flex justify-between text-sm">
+            <span className="text-gk-muted">Planned activities done</span>
+            <span className="tabular font-semibold text-gk-ink">
+              {progress}%
+            </span>
+          </div>
+          <div
+            className="mt-2 h-1.5 rounded-full bg-slate-100"
+            role="progressbar"
+            aria-valuenow={progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`${student.name}: planned activities done`}
+          >
             <div
-              className="mt-2 h-1.5 rounded-full bg-slate-100"
-              role="progressbar"
-              aria-valuenow={progress}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={`${student.name}: planned activities done`}
-            >
-              <div
-                className="h-1.5 rounded-full bg-gk-brand"
-                style={{ width: `${Math.min(100, progress)}%` }}
-              />
-            </div>
+              className="h-1.5 rounded-full bg-gk-brand"
+              style={{ width: `${Math.min(100, progress)}%` }}
+            />
           </div>
-        )}
-
-        <div className="flex flex-col gap-2.5">
-          <p className="text-sm text-gk-muted">
-            <span className="text-gk-subtle">
-              Tutor{tutors.length === 1 ? '' : 's'}:{' '}
-            </span>
-            <span className="font-medium text-gk-ink">
-              {tutors.length > 0 ? tutors.join(', ') : 'none assigned yet'}
-            </span>
-          </p>
-          {subjects.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Subjects">
-              {subjects.slice(0, 6).map(name => (
-                <li
-                  key={name}
-                  className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
-                  style={{
-                    background: tone.zone,
-                    color: tone.fg,
-                    borderColor: tone.bg,
-                  }}
-                >
-                  {name}
-                </li>
-              ))}
-              {subjects.length > 6 && (
-                <li className="px-1 py-0.5 text-xs text-gk-subtle">
-                  +{subjects.length - 6} more
-                </li>
-              )}
-            </ul>
-          )}
         </div>
+      )}
 
-        {/* Split action bar */}
-        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-gk-hairline">
-          <button
-            type="button"
-            onClick={onViewDataSheets}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 bg-gk-brand text-sm font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover"
+      {/* 3. Tutor and subjects */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-6 py-4">
+        <p className="flex min-w-0 items-center gap-2 text-sm">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-gk-muted"
           >
-            <NotebookPen size={17} strokeWidth={STROKE} aria-hidden="true" />
-            Lesson notes
-          </button>
-          <button
-            type="button"
-            onClick={onAssignTeacher}
-            className="inline-flex min-h-[46px] items-center justify-center gap-2 border-l border-gk-hairline bg-white text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
-          >
-            <Users size={17} strokeWidth={STROKE} aria-hidden="true" />
-            Manage tutors
-          </button>
-        </div>
-
-        {onSaveActivities && (
-          <ActivitiesPanel
-            student={student}
-            tone={tone}
-            onSave={onSaveActivities}
-          />
+            {(tutors[0] ?? '?').charAt(0).toUpperCase()}
+          </span>
+          <span className="text-gk-subtle">Tutor:</span>
+          <span className="truncate font-medium text-gk-ink">
+            {tutors.length > 0 ? tutors.join(', ') : 'none yet'}
+          </span>
+        </p>
+        {subjects.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5" aria-label="Subjects">
+            {subjects.slice(0, 5).map(name => (
+              <li
+                key={name}
+                className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                style={{
+                  background: tone.zone,
+                  color: tone.fg,
+                  borderColor: tone.bg,
+                }}
+              >
+                {name}
+              </li>
+            ))}
+            {subjects.length > 5 && (
+              <li className="px-1 py-0.5 text-xs text-gk-subtle">
+                +{subjects.length - 5}
+              </li>
+            )}
+          </ul>
         )}
+      </div>
 
-        <FaceRecognitionSetting
-          studentId={student.id}
-          studentName={student.name}
-        />
-        <HomeLocationSetting
-          studentId={student.id}
-          studentName={student.name}
-        />
-
+      {/* 4. Action bar */}
+      <div className="grid grid-cols-2 gap-3 px-6 pb-5">
         <button
           type="button"
-          onClick={() => setShowPlan(v => !v)}
-          aria-expanded={showPlan}
-          className="flex min-h-[44px] items-center justify-between rounded-xl px-1 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:text-gk-brand"
+          onClick={onViewDataSheets}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gk-ink text-sm font-semibold text-white transition-colors duration-150 hover:bg-slate-800"
         >
-          Learning plan
-          <ChevronDown
-            size={18}
-            strokeWidth={STROKE}
-            aria-hidden="true"
-            className={`transition-transform duration-150 ${showPlan ? 'rotate-180' : ''}`}
-          />
+          <NotebookPen size={17} strokeWidth={STROKE} aria-hidden="true" />
+          Lesson notes
         </button>
-        {showPlan && (
-          <StudentProfileCard
-            student={student}
-            teachers={teachers}
-            hideHeader
-          />
+        <button
+          type="button"
+          onClick={onAssignTeacher}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
+        >
+          <Users size={17} strokeWidth={STROKE} aria-hidden="true" />
+          Manage tutors
+        </button>
+      </div>
+
+      {/* Footer: what tutors record, check-in set-up, learning plan */}
+      <div className="mt-auto divide-y divide-slate-100 border-t border-slate-100 bg-slate-50/50 px-6">
+        {onSaveActivities && (
+          <div className="py-2">
+            <ActivitiesPanel
+              student={student}
+              tone={tone}
+              onSave={onSaveActivities}
+              bare
+            />
+          </div>
         )}
+        <div className="py-2">
+          <button
+            type="button"
+            onClick={() => setShowSetup(v => !v)}
+            aria-expanded={showSetup}
+            className="flex min-h-[44px] w-full items-center justify-between text-sm font-semibold text-gk-ink"
+          >
+            Check-in set-up
+            <ChevronDown
+              size={18}
+              strokeWidth={STROKE}
+              aria-hidden="true"
+              className={`text-gk-muted transition-transform duration-150 ${showSetup ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {/* Kept mounted so their own status checks run once. */}
+          <div className={showSetup ? 'flex flex-col gap-3 pb-3' : 'hidden'}>
+            <FaceRecognitionSetting
+              studentId={student.id}
+              studentName={student.name}
+            />
+            <HomeLocationSetting
+              studentId={student.id}
+              studentName={student.name}
+            />
+          </div>
+        </div>
+        <div className="py-2">
+          <button
+            type="button"
+            onClick={() => setShowPlan(v => !v)}
+            aria-expanded={showPlan}
+            className="flex min-h-[44px] w-full items-center justify-between text-sm font-semibold text-gk-ink"
+          >
+            Learning plan
+            <ChevronDown
+              size={18}
+              strokeWidth={STROKE}
+              aria-hidden="true"
+              className={`text-gk-muted transition-transform duration-150 ${showPlan ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {showPlan && (
+            <div className="pb-3">
+              <StudentProfileCard
+                student={student}
+                teachers={teachers}
+                hideHeader
+              />
+            </div>
+          )}
+        </div>
       </div>
     </article>
   );

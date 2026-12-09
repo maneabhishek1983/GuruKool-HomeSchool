@@ -1,5 +1,8 @@
 import { CHILD_TONES, greeting, toneFor } from '@/components/parent/home/tones';
 import {
+  formatHm,
+  startOfTerm,
+  termLabel,
   formatMinutes,
   startOfWeek,
   visitMinutes,
@@ -49,5 +52,19 @@ describe('child tones and greeting', () => {
     expect(greeting(new Date(2026, 0, 1, 8))).toBe('Good morning');
     expect(greeting(new Date(2026, 0, 1, 13))).toBe('Good afternoon');
     expect(greeting(new Date(2026, 0, 1, 21))).toBe('Good evening');
+  });
+});
+
+describe('compact hours and school terms', () => {
+  it('formats 129 minutes as 2h 09m and 45 as 45m', () => {
+    expect(formatHm(129)).toBe('2h 09m');
+    expect(formatHm(45)).toBe('45m');
+  });
+  it('names the term by month', () => {
+    expect(termLabel(new Date(2026, 11, 9))).toBe('Autumn term');
+    expect(termLabel(new Date(2027, 1, 1))).toBe('Spring term');
+    expect(termLabel(new Date(2027, 4, 1))).toBe('Summer term');
+    expect(termLabel(new Date(2027, 7, 1))).toBe('Summer holidays');
+    expect(startOfTerm(new Date(2026, 11, 9)).getMonth()).toBe(8);
   });
 });

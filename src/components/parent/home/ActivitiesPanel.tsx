@@ -23,6 +23,8 @@ interface ActivitiesPanelProps {
   tone: ChildTone;
   /** Saves the six activity lists on the student; resolves false on failure. */
   onSave: (updates: Selection) => Promise<boolean>;
+  /** Footer style: no border, a counter pill instead of a sentence. */
+  bare?: boolean;
 }
 
 /**
@@ -34,6 +36,7 @@ export default function ActivitiesPanel({
   student,
   tone,
   onSave,
+  bare = false,
 }: ActivitiesPanelProps) {
   const saved = useMemo(() => selectionOf(student), [student]);
   const [open, setOpen] = useState(false);
@@ -90,7 +93,7 @@ export default function ActivitiesPanel({
   };
 
   return (
-    <section className="rounded-xl border border-gk-line">
+    <section className={bare ? '' : 'rounded-xl border border-gk-line'}>
       <button
         type="button"
         onClick={() => {
@@ -99,18 +102,37 @@ export default function ActivitiesPanel({
           setOpen(v => !v);
         }}
         aria-expanded={open}
-        className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left"
+        className={`flex w-full items-center justify-between gap-3 text-left ${bare ? 'min-h-[44px]' : 'min-h-[52px] px-4'}`}
       >
-        <span>
-          <span className="block text-sm font-semibold text-gk-ink">
-            What tutors record
+        {bare ? (
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="text-sm font-semibold text-gk-ink">
+              What tutors record
+            </span>
+            <span
+              className={`tabular rounded-full px-2 py-0.5 text-xs font-semibold ${
+                chosen.length === 0
+                  ? 'bg-gk-ochre-tint text-gk-wait-fg'
+                  : 'bg-white text-gk-muted ring-1 ring-inset ring-slate-200'
+              }`}
+            >
+              {chosen.length === 0
+                ? 'None chosen'
+                : `${chosen.length} ${chosen.length === 1 ? 'activity' : 'activities'}`}
+            </span>
           </span>
-          <span className="block text-sm text-gk-muted">
-            {chosen.length === 0
-              ? 'Nothing chosen yet – lesson notes stay empty'
-              : `${chosen.length} ${chosen.length === 1 ? 'activity' : 'activities'} on each lesson's notes`}
+        ) : (
+          <span>
+            <span className="block text-sm font-semibold text-gk-ink">
+              What tutors record
+            </span>
+            <span className="block text-sm text-gk-muted">
+              {chosen.length === 0
+                ? 'Nothing chosen yet – lesson notes stay empty'
+                : `${chosen.length} ${chosen.length === 1 ? 'activity' : 'activities'} on each lesson's notes`}
+            </span>
           </span>
-        </span>
+        )}
         <ChevronDown
           size={18}
           strokeWidth={STROKE}
@@ -119,7 +141,7 @@ export default function ActivitiesPanel({
         />
       </button>
 
-      {!open && chosen.length > 0 && (
+      {!bare && !open && chosen.length > 0 && (
         <ul
           className="flex flex-wrap gap-1.5 px-4 pb-4"
           aria-label="Activities tutors record"
@@ -142,7 +164,7 @@ export default function ActivitiesPanel({
       )}
 
       {open && (
-        <div className="border-t border-gk-line p-4">
+        <div className={bare ? 'pb-2 pt-1' : 'border-t border-gk-line p-4'}>
           <p className="text-sm text-gk-muted">
             Choose what {student.name.split(' ')[0]}&apos;s tutor should note
             after each lesson. For each one they mark it done, rate cooperation
