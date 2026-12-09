@@ -28,6 +28,7 @@ import { useAuthContext } from '@/lib/authContext';
 import { FaceScanner } from '@/components/shared/FaceScanner';
 import { QRScanner } from '@/components/shared/QRScanner';
 import type { FaceDetectionResult, FaceVerifyResponse } from '@/types';
+import { announceLessonChanged } from '@/components/shell/LiveLessonBar';
 import { useFaceRecognitionAvailability } from '@/hooks/useFaceRecognitionAvailability';
 
 type VerificationMethod = 'face' | 'qr';
@@ -389,6 +390,13 @@ export function FaceCheckIn({ onSuccess, onError }: FaceCheckInProps) {
   recordFaceSessionRef.current = recordFaceSession;
 
   // Reset flow
+  // Let the live-lesson bar at the top update straight away.
+  useEffect(() => {
+    if (step === 'success') {
+      announceLessonChanged();
+    }
+  }, [step]);
+
   const resetFlow = () => {
     setStep(canUseFaceRecognition ? 'select_student' : 'select_method');
     setSelectedStudent(null);
