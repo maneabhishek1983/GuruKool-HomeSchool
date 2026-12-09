@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { apiFetch } from '@/lib/api-client';
 import { useAuthContext } from '@/lib/authContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DataSheetsManager } from '@/components/teacher/DataSheetsManager';
@@ -84,11 +85,17 @@ export default function TeacherDashboard() {
     null
   );
 
+  const [statsError, setStatsError] = useState(false);
+  const statsInFlight = useRef(false);
+
+  // Keyed on the id: the user object is replaced on every token refresh,
+  // which used to reload the dashboard three or four times per visit.
   useEffect(() => {
-    if (user) {
+    if (user?.id) {
       loadDashboardStats();
     }
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Preload face-api models when face recognition is available
   useEffect(() => {
@@ -109,20 +116,35 @@ export default function TeacherDashboard() {
       return;
     }
 
+    if (statsInFlight.current) {
+      return;
+    }
+    statsInFlight.current = true;
+    setIsLoadingStats(true);
+    setStatsError(false);
     try {
-      setIsLoadingStats(true);
-      const response = await fetch('/api/teacher/dashboard');
-      const data = await response.json();
-
-      if (response.ok) {
-        setDashboardStats(data.stats);
-        setUpcomingSession(data.upcomingSession);
-        setAssignedStudents(data.students || []);
-        setHasTeacherProfile(data.hasTeacherProfile !== false);
+      // apiFetch adds the access token itself, so the first load does not
+      // depend on the interceptor being installed yet. One retry covers a
+      // token that was still refreshing.
+      let response = await apiFetch('/api/teacher/dashboard');
+      if (!response.ok && response.status !== 403) {
+        await new Promise(r => setTimeout(r, 800));
+        response = await apiFetch('/api/teacher/dashboard');
       }
-    } catch (error) {
-      console.error('Error loading dashboard stats:', error);
+      if (!response.ok) {
+        // Zeros here would look like real figures, so say it failed.
+        setStatsError(true);
+        return;
+      }
+      const data = await response.json();
+      setDashboardStats(data.stats);
+      setUpcomingSession(data.upcomingSession);
+      setAssignedStudents(data.students || []);
+      setHasTeacherProfile(data.hasTeacherProfile !== false);
+    } catch {
+      setStatsError(true);
     } finally {
+      statsInFlight.current = false;
       setIsLoadingStats(false);
     }
   };
@@ -140,6 +162,25 @@ export default function TeacherDashboard() {
         <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
           {TAB_TITLES[activeTab]}
         </h1>
+
+        {statsError && (
+          <div
+            role="alert"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gk-err-bg p-4 text-gk-err-fg"
+          >
+            <p>
+              Your visits and hours did not load, so the figures below may be
+              wrong.
+            </p>
+            <button
+              type="button"
+              onClick={() => loadDashboardStats()}
+              className="min-h-[44px] rounded-xl bg-white px-4 font-semibold text-gk-ink"
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
         {/* Today: the hero with the check-in button */}
         {activeTab === 'overview' && (

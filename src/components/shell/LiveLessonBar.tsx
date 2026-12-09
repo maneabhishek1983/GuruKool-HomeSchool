@@ -48,10 +48,14 @@ function clock(iso: string): string {
 
 async function loadTeacherLesson(): Promise<LiveLesson[]> {
   const res = await apiFetch('/api/teacher/dashboard');
-  if (!res.ok) return [];
+  if (!res.ok) {
+    return [];
+  }
   const data = await res.json();
   const s = data?.activeSession;
-  if (!s?.startedAt) return [];
+  if (!s?.startedAt) {
+    return [];
+  }
   return [
     {
       key: String(s.id),
@@ -81,7 +85,9 @@ export function LiveLessonBar({
   const pathname = usePathname();
 
   const refresh = useCallback(async () => {
-    if (!userId || (area !== 'parent' && area !== 'teacher')) return;
+    if (!userId || (area !== 'parent' && area !== 'teacher')) {
+      return;
+    }
     try {
       if (area === 'teacher') {
         setLessons(await loadTeacherLesson());
@@ -134,12 +140,20 @@ export function LiveLessonBar({
     };
   }, [refresh]);
 
-  // Moving between pages is a good moment to check again.
+  // Moving between pages is a good moment to check again. The first run is
+  // skipped: the effect above has just loaded.
+  const lastPath = useRef(pathname);
   useEffect(() => {
+    if (lastPath.current === pathname) {
+      return;
+    }
+    lastPath.current = pathname;
     refresh();
   }, [pathname, refresh]);
 
-  if (lessons.length === 0) return null;
+  if (lessons.length === 0) {
+    return null;
+  }
 
   return (
     <div

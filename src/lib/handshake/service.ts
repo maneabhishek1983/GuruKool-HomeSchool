@@ -696,7 +696,9 @@ export async function handleScan(
       mid_check_status: midStatus,
     })
     .eq('id', visit.id)
-    .is('ended_at', null)
+    // The recorder may already have set ended_at when it closed the session;
+    // the end code is what this scan adds.
+    .is('end_code_id', null)
     .select('*')
     .maybeSingle();
   await recordAttempt(db, authUser.id, true, now);

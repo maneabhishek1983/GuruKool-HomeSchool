@@ -1,12 +1,10 @@
 import {
   CalendarCheck,
-  ChartLine,
   Clock,
   House,
   LayoutDashboard,
   NotebookPen,
   ScanFace,
-  Settings,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -54,14 +52,9 @@ export const NAV: Record<ShellArea, NavItem[]> = {
     { label: 'Overview', href: '/admin/dashboard', icon: LayoutDashboard },
     { label: 'Users', href: '/admin/dashboard?tab=users', icon: Users },
     {
-      label: 'Analytics',
-      href: '/admin/dashboard?tab=analytics',
-      icon: ChartLine,
-    },
-    {
-      label: 'Settings',
-      href: '/admin/dashboard?tab=settings',
-      icon: Settings,
+      label: 'Visits',
+      href: '/admin/dashboard?tab=visits',
+      icon: CalendarCheck,
     },
   ],
 };

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Wordmark } from '@/components/brand/BrandLogo';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
+import { SiteFooter } from '@/components/site/SiteFooter';
 
 const inputClass =
   'h-12 w-full rounded-xl border border-gk-line-strong bg-white px-4 text-base text-gk-ink placeholder:text-gk-subtle transition-colors duration-150 focus:border-gk-brand focus:outline-none focus:ring-2 focus:ring-gk-brand/20';
@@ -36,6 +37,7 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const router = useRouter();
   const { login, signup } = useAuthContext();
 
@@ -84,6 +86,10 @@ function LoginForm() {
     setSuccess('');
     try {
       if (isSignup) {
+        if (!agreed) {
+          setError('Tick the box to agree to the terms and privacy notice.');
+          return;
+        }
         const result = await signup(email, password, name, role);
         if (result.success && result.needsEmailConfirmation) {
           setSuccess(
@@ -250,12 +256,19 @@ function LoginForm() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="password"
-                    className="mb-1.5 block text-sm font-semibold"
-                  >
-                    Password
-                  </label>
+                  <div className="mb-1.5 flex items-baseline justify-between">
+                    <label htmlFor="password" className="text-sm font-semibold">
+                      Password
+                    </label>
+                    {!isSignup && (
+                      <Link
+                        href="/forgot-password"
+                        className="text-sm font-semibold text-gk-brand hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    )}
+                  </div>
                   <div className="relative">
                     <input
                       id="password"
@@ -299,6 +312,34 @@ function LoginForm() {
                   )}
                 </div>
 
+                {isSignup && (
+                  <label className="flex items-start gap-3 text-sm text-gk-muted">
+                    <input
+                      type="checkbox"
+                      checked={agreed}
+                      onChange={e => setAgreed(e.target.checked)}
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded border-gk-line-strong accent-gk-brand"
+                    />
+                    <span>
+                      I am 18 or over and agree to the{' '}
+                      <Link
+                        href="/terms"
+                        className="font-semibold text-gk-brand underline"
+                      >
+                        terms
+                      </Link>
+                      . I have read the{' '}
+                      <Link
+                        href="/privacy"
+                        className="font-semibold text-gk-brand underline"
+                      >
+                        privacy notice
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                )}
+
                 {error ? (
                   <p
                     role="alert"
@@ -341,6 +382,7 @@ function LoginForm() {
           </div>
         </main>
       </div>
+      <SiteFooter />
     </div>
   );
 }
