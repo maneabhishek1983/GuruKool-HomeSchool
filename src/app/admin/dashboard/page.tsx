@@ -1,886 +1,254 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useAuthContext, User as AuthUser } from '@/lib/authContext';
-import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  GlassStatCard,
-  LiquidButton,
-  SectionTitle,
-} from '@/components/layouts/LiquidLearningLayout';
-import AdminDashboardHero from '@/components/admin/AdminDashboardHero';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useAuthContext } from '@/lib/authContext';
+import { apiFetch } from '@/lib/api-client';
 import { useTabParam } from '@/lib/useTabParam';
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
-
-interface LocalUser {
-  id: string;
-  name: string;
-  email: string;
-  role: 'parent' | 'admin' | 'teacher' | 'student';
-  status: 'active' | 'inactive';
-  createdAt: Date;
-  password?: string;
-  qrCode?: string;
-}
-
-type TabId = 'overview' | 'users' | 'analytics' | 'settings';
-const ADMIN_TABS = ['overview', 'users', 'analytics', 'settings'] as const;
+type TabId = 'overview' | 'users' | 'visits';
+const ADMIN_TABS = ['overview', 'users', 'visits'] as const;
 const ADMIN_TITLES: Record<TabId, string> = {
   overview: 'Overview',
   users: 'Users',
-  analytics: 'Analytics',
-  settings: 'Settings',
+  visits: 'Visits',
 };
 
-export default function AdminDashboard() {
-  const { user, createUser, getAllUsers } = useAuthContext();
-  const router = useRouter();
-  const [users, setUsers] = useState<LocalUser[]>([]);
-  const [activeTab, setActiveTab] = useTabParam<TabId>(ADMIN_TABS, 'overview');
-  const [isLoading, setIsLoading] = useState(true);
-
-  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
-  const [showCredentialsModal, setShowCredentialsModal] = useState(false);
-
-  const [newUser, setNewUser] = useState<{
+interface Overview {
+  counts: {
+    users: number;
+    parents: number;
+    tutors: number;
+    admins: number;
+    children: number;
+    openVisits: number;
+    visitsThisWeek: number;
+  };
+  users: Array<{
+    id: string;
     name: string;
     email: string;
-    role: 'parent' | 'admin' | 'teacher';
-  }>({
-    name: '',
-    email: '',
-    role: 'parent',
-  });
-  const [createdUser, setCreatedUser] = useState<LocalUser | null>(null);
-  const [createdUserPassword, setCreatedUserPassword] = useState<string | null>(
-    null
-  );
+    role: 'parent' | 'teacher' | 'admin';
+    status: string;
+    createdAt: string | null;
+    lastActive: string | null;
+  }>;
+  recentVisits: Array<{
+    id: string;
+    tutor: string | null;
+    child: string | null;
+    startedAt: string;
+    endedAt: string | null;
+    minutes: number | null;
+    method: string | null;
+  }>;
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  parent: 'Parent',
+  teacher: 'Tutor',
+  admin: 'Admin',
+};
+const METHOD_LABEL: Record<string, string> = {
+  qr_code: 'QR code',
+  face_recognition: 'Face',
+  biometric: 'Fingerprint',
+  handshake: 'Handshake',
+  manual: 'Manual',
+};
+
+const day = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '–';
+const clock = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleTimeString('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
+const length = (minutes: number | null, open: boolean) => {
+  if (open) {
+    return 'In progress';
+  }
+  if (minutes === null) {
+    return '–';
+  }
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? `${h} h ${m} min` : `${m} min`;
+};
+
+/**
+ * The operator's view: real counts, every account and the latest visits.
+ * Read only. Accounts are never created here: parents sign up themselves and
+ * tutors join from a family's invitation.
+ */
+export default function AdminDashboard() {
+  const { user } = useAuthContext();
+  const [activeTab] = useTabParam<TabId>(ADMIN_TABS, 'overview');
+  const [data, setData] = useState<Overview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const res = await apiFetch('/api/admin/overview', { cache: 'no-store' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || 'Could not load the overview.');
+      }
+      setData(body as Overview);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the overview.');
+    }
+  }, []);
 
   useEffect(() => {
-    if (!user) {
-      router.push('/login');
-    } else if (user.role !== 'admin') {
-      if (user.role === 'parent') {
-        router.push('/parent/dashboard');
-      } else {
-        router.push('/login');
-      }
-    } else {
-      loadUsers();
+    if (user?.role === 'admin') {
+      load();
     }
-  }, [user, router]);
-
-  const loadUsers = async () => {
-    setIsLoading(true);
-    try {
-      if (getAllUsers) {
-        const allUsers = await getAllUsers();
-        const localUsers: LocalUser[] = allUsers.map((u: AuthUser) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          status: 'active' as const,
-          createdAt: new Date(),
-        }));
-        setUsers(localUsers);
-      }
-    } catch (error) {
-      console.error('Error loading users:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!createUser) {
-      return;
-    }
-
-    try {
-      // Create user data object with default preferences
-      const userData = {
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        preferences: {
-          notifications: {
-            email: true,
-            push: true,
-            sms: false,
-            inApp: true,
-            frequency: 'immediate' as const,
-          },
-          dashboard: {
-            layout: 'detailed' as const,
-            theme: 'light' as const,
-            widgets: [],
-          },
-          privacy: {
-            dataSharing: false,
-            analytics: true,
-            aiTraining: false,
-          },
-          accessibility: {
-            fontSize: 'medium' as const,
-            highContrast: false,
-            reducedMotion: false,
-            screenReader: false,
-          },
-        },
-      };
-
-      const result = await createUser(userData);
-
-      if (result.success && result.user) {
-        // Generate a simple token for QR code
-        const qrCode = `qr_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
-        const tempPassword = `temp_${Math.random().toString(36).substring(2, 10)}`;
-        const localUser: LocalUser = {
-          id: result.user.id,
-          name: result.user.name,
-          email: result.user.email,
-          role: result.user.role,
-          status: 'active',
-          createdAt: new Date(),
-          qrCode,
-        };
-        setCreatedUser(localUser);
-        setCreatedUserPassword(tempPassword);
-        setShowCreateUserModal(false);
-        setShowCredentialsModal(true);
-        setNewUser({ name: '', email: '', role: 'parent' });
-        loadUsers();
-      }
-    } catch (error) {
-      console.error('Error creating user:', error);
-    }
-  };
-
-  interface DashboardStats {
-    totalUsers: number;
-    activeParents: number;
-    activeTeachers: number;
-    totalStudents: number;
-    activeSessions: number;
-    totalParents: number;
-  }
-
-  const stats: DashboardStats = {
-    totalUsers: users.length,
-    activeParents: users.filter(u => u.role === 'parent').length,
-    activeTeachers: users.filter(u => u.role === 'teacher').length,
-    totalStudents: users.filter(u => u.role === 'student').length,
-    activeSessions: 0,
-    totalParents: users.filter(u => u.role === 'parent').length,
-  };
-
-  // No activity log exists yet; this used to list invented people.
-  const recentActivity: {
-    id: string;
-    type: string;
-    description: string;
-    timestamp: string;
-    user: string;
-  }[] = [];
-
-  const getActivityIcon = (type: string) => {
-    switch (type) {
-      case 'user_signup':
-        return '👤';
-      case 'session_completed':
-        return '✅';
-      case 'payment_received':
-        return '💳';
-      case 'report_generated':
-        return '📄';
-      default:
-        return '📌';
-    }
-  };
-
-  const getActivityColor = (type: string) => {
-    switch (type) {
-      case 'user_signup':
-        return 'from-green-500 to-emerald-600';
-      case 'session_completed':
-        return 'from-blue-500 to-cyan-600';
-      case 'payment_received':
-        return 'from-violet-500 to-purple-600';
-      case 'report_generated':
-        return 'from-amber-500 to-orange-600';
-      default:
-        return 'from-slate-500 to-gray-600';
-    }
-  };
-
-  // FAB actions
+  }, [user, load]);
 
   if (!user || user.role !== 'admin') {
     return null; // the admin layout sends others to sign in
   }
 
-  if (isLoading) {
-    return (
-      <>
-        <div className="flex min-h-[60vh] items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center"
-          >
-            <div className="relative">
-              <div className="w-20 h-20 rounded-full border-4 border-violet-200 border-t-violet-500 animate-spin mx-auto" />
-              <motion.div
-                animate={{ scale: [1, 1.2, 1] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-                className="absolute inset-0 flex items-center justify-center"
-              >
-                <svg
-                  className="w-8 h-8 text-violet-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                  />
-                </svg>
-              </motion.div>
-            </div>
-            <p className="mt-6 text-slate-600 font-medium">
-              Loading admin dashboard...
-            </p>
-          </motion.div>
-        </div>
-      </>
-    );
-  }
-
   return (
-    <>
-      {/* Main Content */}
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-        <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
-          {ADMIN_TITLES[activeTab]}
-        </h1>
-        {activeTab === 'overview' && (
-          <AdminDashboardHero
-            adminName={user?.name}
-            metrics={[
-              { label: 'Users', value: stats.totalUsers },
-              { label: 'Parents', value: stats.totalParents },
-              {
-                label: 'Tutors',
-                value: users.filter(u => u.role === 'teacher').length,
-              },
-              { label: 'Children', value: stats.totalStudents },
-            ]}
-            onViewReports={() => setActiveTab('analytics')}
-            onManageUsers={() => setActiveTab('users')}
-            className="mb-8"
-          />
-        )}
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <h1 className="mb-6 font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+        {ADMIN_TITLES[activeTab]}
+      </h1>
 
-        <AnimatePresence mode="wait">
-          {activeTab === 'overview' && (
-            <motion.div
-              key="overview"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-            >
-              {/* Stats Grid */}
-              <motion.div
-                variants={containerVariants}
-                initial="hidden"
-                animate="visible"
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8"
+      {error && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gk-err-bg p-4 text-sm text-gk-err-fg"
+        >
+          {error}
+          <button
+            type="button"
+            onClick={load}
+            className="min-h-[44px] rounded-xl bg-white px-4 font-semibold text-gk-ink"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!data && !error && (
+        <div className="h-48 animate-pulse rounded-2xl bg-white" />
+      )}
+
+      {data && activeTab === 'overview' && (
+        <div className="flex flex-col gap-6">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-gk-hairline bg-gk-hairline sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              ['Parents', data.counts.parents],
+              ['Tutors', data.counts.tutors],
+              ['Children', data.counts.children],
+              ['Admins', data.counts.admins],
+              ['Visits this week', data.counts.visitsThisWeek],
+              ['Visits open now', data.counts.openVisits],
+            ].map(([label, value]) => (
+              <div key={label} className="bg-white p-4">
+                <dt className="text-sm text-gk-muted">{label}</dt>
+                <dd className="tabular mt-1 font-display text-2xl font-semibold text-gk-ink">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <VisitList visits={data.recentVisits.slice(0, 6)} />
+          <p className="text-sm text-gk-muted">
+            Accounts are not created here. Parents sign up themselves; tutors
+            join from a family&rsquo;s invitation.
+          </p>
+        </div>
+      )}
+
+      {data && activeTab === 'users' && (
+        <section aria-label="All accounts">
+          <p className="mb-3 text-sm text-gk-muted">
+            {data.counts.users} accounts, newest first.
+          </p>
+          <ul className="divide-y divide-gk-hairline overflow-hidden rounded-2xl border border-gk-hairline bg-white">
+            {data.users.map(u => (
+              <li
+                key={u.id}
+                className="flex flex-wrap items-center justify-between gap-2 p-4"
               >
-                <motion.div variants={itemVariants}>
-                  <GlassStatCard
-                    title="Total Users"
-                    value={stats.totalUsers}
-                    color="primary"
-                    icon={
-                      <svg
-                        className="w-6 h-6"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                        />
-                      </svg>
-                    }
-                  />
-                </motion.div>
-                <motion.div variants={itemVariants}>
-                  <GlassStatCard
-                    title="Parents"
-                    value={stats.activeParents}
-                    color="success"
-                    icon={
-                      <svg
-                        className="w-6 h-6"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-                        />
-                      </svg>
-                    }
-                  />
-                </motion.div>
-                <motion.div variants={itemVariants}>
-                  <GlassStatCard
-                    title="Teachers"
-                    value={stats.activeTeachers}
-                    color="secondary"
-                    icon={
-                      <svg
-                        className="w-6 h-6"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-                        />
-                      </svg>
-                    }
-                  />
-                </motion.div>
-                <motion.div variants={itemVariants}>
-                  <GlassStatCard
-                    title="Students"
-                    value={stats.totalStudents}
-                    color="warning"
-                    icon={
-                      <svg
-                        className="w-6 h-6"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"
-                        />
-                      </svg>
-                    }
-                  />
-                </motion.div>
-              </motion.div>
-
-              {/* Activity & Quick Actions */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 overflow-hidden"
-                >
-                  <div className="px-6 py-4 border-b border-slate-200/50 bg-gradient-to-r from-slate-50 to-white">
-                    <h2 className="text-lg font-semibold text-slate-900">
-                      Recent Activity
-                    </h2>
-                  </div>
-                  <div className="p-6 space-y-4">
-                    {recentActivity.length === 0 && (
-                      <p className="text-sm text-gk-muted">
-                        No activity log yet. Sign-ups, visits and payments will
-                        be listed here once they are recorded.
-                      </p>
-                    )}
-                    {recentActivity.map((activity, index) => (
-                      <motion.div
-                        key={activity.id}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: index * 0.1 }}
-                        className="flex items-center space-x-4 p-4 bg-gradient-to-r from-slate-50 to-white rounded-xl border border-slate-100"
-                      >
-                        <div
-                          className={`w-10 h-10 bg-gradient-to-br ${getActivityColor(activity.type)} rounded-lg flex items-center justify-center text-white shadow-lg`}
-                        >
-                          <span className="text-lg">
-                            {getActivityIcon(activity.type)}
-                          </span>
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-medium text-slate-900">
-                            {activity.description}
-                          </p>
-                          <p className="text-sm text-slate-500">
-                            {activity.user}
-                          </p>
-                        </div>
-                        <span className="text-xs text-slate-400">
-                          {activity.timestamp}
-                        </span>
-                      </motion.div>
-                    ))}
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.4 }}
-                  className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 overflow-hidden"
-                >
-                  <div className="px-6 py-4 border-b border-slate-200/50 bg-gradient-to-r from-slate-50 to-white">
-                    <h2 className="text-lg font-semibold text-slate-900">
-                      Quick Actions
-                    </h2>
-                  </div>
-                  <div className="p-6 grid grid-cols-2 gap-4">
-                    {[
-                      {
-                        label: 'Create User',
-                        icon: '👤',
-                        color: 'from-sky-500 to-blue-600',
-                        action: () => setShowCreateUserModal(true),
-                      },
-                      {
-                        label: 'View Reports',
-                        icon: '📊',
-                        color: 'from-violet-500 to-purple-600',
-                        action: () => setActiveTab('analytics'),
-                      },
-                      {
-                        label: 'Manage Users',
-                        icon: '👥',
-                        color: 'from-amber-500 to-orange-600',
-                        action: () => setActiveTab('users'),
-                      },
-                      {
-                        label: 'Settings',
-                        icon: '⚙️',
-                        color: 'from-green-500 to-emerald-600',
-                        action: () => setActiveTab('settings'),
-                      },
-                    ].map((action, index) => (
-                      <motion.button
-                        key={index}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={action.action}
-                        className="flex flex-col items-center p-4 bg-gradient-to-b from-white to-slate-50 rounded-xl border border-slate-100 hover:shadow-lg transition-all"
-                      >
-                        <div
-                          className={`w-12 h-12 bg-gradient-to-br ${action.color} rounded-xl flex items-center justify-center text-white shadow-lg mb-3`}
-                        >
-                          <span className="text-xl">{action.icon}</span>
-                        </div>
-                        <span className="text-sm font-medium text-slate-900">
-                          {action.label}
-                        </span>
-                      </motion.button>
-                    ))}
-                  </div>
-                </motion.div>
-              </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'users' && (
-            <motion.div
-              key="users"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <SectionTitle subtitle="Manage platform users">
-                  All Users
-                </SectionTitle>
-                <LiquidButton
-                  variant="primary"
-                  icon={
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                      />
-                    </svg>
-                  }
-                  onClick={() => setShowCreateUserModal(true)}
-                >
-                  Create User
-                </LiquidButton>
-              </div>
-              <div className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gradient-to-r from-slate-50 to-white border-b border-slate-200/50">
-                      <tr>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase">
-                          User
-                        </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase">
-                          Role
-                        </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase">
-                          Status
-                        </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-slate-600 uppercase">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {users.map((u, index) => (
-                        <motion.tr
-                          key={u.id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{ delay: index * 0.05 }}
-                          className="hover:bg-slate-50/50"
-                        >
-                          <td className="px-6 py-4">
-                            <div className="flex items-center space-x-3">
-                              <div className="w-10 h-10 bg-gradient-to-br from-violet-500 to-purple-600 rounded-full flex items-center justify-center text-white font-medium">
-                                {u.name.charAt(0)}
-                              </div>
-                              <div>
-                                <p className="font-medium text-slate-900">
-                                  {u.name}
-                                </p>
-                                <p className="text-sm text-slate-500">
-                                  {u.email}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span
-                              className={`px-3 py-1 rounded-full text-xs font-medium ${u.role === 'admin' ? 'bg-violet-100 text-violet-700' : u.role === 'teacher' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}
-                            >
-                              {u.role}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                              Active
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <button className="text-slate-400 hover:text-violet-600 transition-colors">
-                              <svg
-                                className="w-5 h-5"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"
-                                />
-                              </svg>
-                            </button>
-                          </td>
-                        </motion.tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-gk-ink">{u.name}</p>
+                  <p className="truncate text-sm text-gk-muted">{u.email}</p>
                 </div>
-              </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'analytics' && (
-            <motion.div
-              key="analytics"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 p-8"
-            >
-              <SectionTitle subtitle="Platform-wide analytics and insights">
-                Analytics Dashboard
-              </SectionTitle>
-              <div className="text-center py-12">
-                <div className="w-20 h-20 bg-gradient-to-br from-violet-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg
-                    className="w-10 h-10 text-violet-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                    />
-                  </svg>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="rounded-full bg-gk-sage-tint px-3 py-1 font-semibold text-gk-brand">
+                    {ROLE_LABEL[u.role] ?? u.role}
+                  </span>
+                  {u.status !== 'active' && (
+                    <span className="rounded-full bg-gk-wait-bg px-3 py-1 font-semibold text-gk-wait-fg">
+                      {u.status}
+                    </span>
+                  )}
+                  <span className="text-gk-subtle">
+                    Joined {day(u.createdAt)}
+                  </span>
                 </div>
-                <h3 className="text-xl font-semibold text-slate-900 mb-2">
-                  Advanced Analytics Coming Soon
-                </h3>
-                <p className="text-slate-600 max-w-md mx-auto">
-                  Detailed analytics with custom reports and trend analysis.
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data && activeTab === 'visits' && (
+        <VisitList visits={data.recentVisits} />
+      )}
+    </div>
+  );
+}
+
+function VisitList({ visits }: { visits: Overview['recentVisits'] }) {
+  return (
+    <section aria-labelledby="admin-visits">
+      <h2
+        id="admin-visits"
+        className="mb-3 font-display text-lg font-semibold text-gk-ink"
+      >
+        Latest visits
+      </h2>
+      {visits.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-5 text-sm text-gk-muted">
+          No visits recorded yet.
+        </p>
+      ) : (
+        <ul className="divide-y divide-gk-hairline overflow-hidden rounded-2xl border border-gk-hairline bg-white">
+          {visits.map(v => (
+            <li
+              key={v.id}
+              className="flex flex-wrap items-center justify-between gap-2 p-4"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-gk-ink">
+                  {v.tutor ?? 'Tutor'} with {v.child ?? 'a child'}
+                </p>
+                <p className="tabular text-sm text-gk-muted">
+                  {day(v.startedAt)} · {clock(v.startedAt)}
+                  {v.endedAt ? `–${clock(v.endedAt)}` : ''} ·{' '}
+                  {METHOD_LABEL[v.method ?? ''] ?? 'Unknown'}
                 </p>
               </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'settings' && (
-            <motion.div
-              key="settings"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 p-8"
-            >
-              <SectionTitle subtitle="Configure platform settings">
-                Platform Settings
-              </SectionTitle>
-              <div className="text-center py-12">
-                <div className="w-20 h-20 bg-gradient-to-br from-violet-100 to-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg
-                    className="w-10 h-10 text-violet-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                    />
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                    />
-                  </svg>
-                </div>
-                <h3 className="text-xl font-semibold text-slate-900 mb-2">
-                  Settings Panel Coming Soon
-                </h3>
-                <p className="text-slate-600 max-w-md mx-auto">
-                  Comprehensive settings management.
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Create User Modal */}
-      <AnimatePresence>
-        {showCreateUserModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl max-w-md w-full shadow-2xl"
-            >
-              <div className="p-6">
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Create New User
-                  </h2>
-                  <button
-                    onClick={() => setShowCreateUserModal(false)}
-                    className="text-slate-400 hover:text-slate-600"
-                  >
-                    <svg
-                      className="w-6 h-6"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
-                </div>
-                <form onSubmit={handleCreateUser} className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Name
-                    </label>
-                    <input
-                      type="text"
-                      value={newUser.name}
-                      onChange={e =>
-                        setNewUser({ ...newUser, name: e.target.value })
-                      }
-                      className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      value={newUser.email}
-                      onChange={e =>
-                        setNewUser({ ...newUser, email: e.target.value })
-                      }
-                      className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Role
-                    </label>
-                    <select
-                      value={newUser.role}
-                      onChange={e =>
-                        setNewUser({
-                          ...newUser,
-                          role: e.target.value as
-                            | 'parent'
-                            | 'admin'
-                            | 'teacher',
-                        })
-                      }
-                      className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                    >
-                      <option value="parent">Parent</option>
-                      <option value="teacher">Teacher</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </div>
-                  <div className="flex space-x-3 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateUserModal(false)}
-                      className="flex-1 px-4 py-2 border border-slate-300 rounded-lg text-slate-700 hover:bg-slate-50"
-                    >
-                      Cancel
-                    </button>
-                    <LiquidButton
-                      type="submit"
-                      variant="secondary"
-                      className="flex-1"
-                    >
-                      Create User
-                    </LiquidButton>
-                  </div>
-                </form>
-              </div>
-            </motion.div>
-          </div>
-        )}
-
-        {showCredentialsModal && createdUser && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6"
-            >
-              <div className="text-center">
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <svg
-                    className="w-8 h-8 text-green-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-slate-900 mb-2">
-                  User Created Successfully
-                </h2>
-                <p className="text-slate-600 mb-6">
-                  Save these credentials securely:
-                </p>
-                <div className="bg-slate-50 rounded-lg p-4 text-left space-y-2 mb-6">
-                  <p>
-                    <span className="font-medium">Email:</span>{' '}
-                    {createdUser.email}
-                  </p>
-                  <p>
-                    <span className="font-medium">Password:</span>{' '}
-                    {createdUserPassword}
-                  </p>
-                </div>
-                <LiquidButton
-                  variant="primary"
-                  onClick={() => {
-                    setShowCredentialsModal(false);
-                    setCreatedUser(null);
-                    setCreatedUserPassword(null);
-                  }}
-                  className="w-full"
-                >
-                  Done
-                </LiquidButton>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </>
+              <span className="tabular text-sm font-semibold text-gk-ink">
+                {length(v.minutes, !v.endedAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

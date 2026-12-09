@@ -124,6 +124,7 @@ const responseRoute = require('../response/route');
 const activeRoute = require('../active/route');
 const standinRoute = require('../standin/route');
 const standinCodeRoute = require('../standin/code/route');
+const recorder = require('@/services/teacher-session-recorder');
 
 function req(url: string, method = 'GET', body?: unknown) {
   return new NextRequest(`http://localhost${url}`, {
@@ -328,6 +329,8 @@ describe('handshake: end and mid-visit check', () => {
     expect(session!.duration_minutes).toBe(50);
     expect(session!.status).toBe('checked-out');
     expect(res.body.visit.endedAt).toBeTruthy();
+    // The end code is still recorded after the recorder closed the visit.
+    expect(db.rows('handshake_visits')[0]!.end_code_id).toBeTruthy();
   });
 
   it('one family code, two tutors at once: each starts and ends only their own visit', async () => {
@@ -374,6 +377,26 @@ describe('handshake: end and mid-visit check', () => {
     const bEnd = await scan({ code: (await issue()).code });
     expect(bEnd.body.step).toBe('ended');
     expect(bEnd.body.visit.durationMinutes).toBe(60);
+  });
+
+  it('a visit the parent ends from the Visits list closes at once, and the next scan starts a new visit', async () => {
+    await scan({ code: (await issue()).code });
+    at(40);
+    const [session] = db.rows('teacher_sessions');
+    // The parent's "End session" goes through the recorder, as every check-out does.
+    await recorder.closeSession(db, session, {
+      endedAt: new Date(T0 + 40 * 60_000),
+    });
+
+    const visit = db.rows('handshake_visits')[0]!;
+    expect(visit.ended_at).toBe(new Date(T0 + 40 * 60_000).toISOString());
+    const active = await activeRoute.GET(req('/api/handshake/active'));
+    expect((await active.json()).visit).toBeNull();
+
+    at(60);
+    const next = await scan({ code: (await issue()).code });
+    expect(next.body.step).toBe('started');
+    expect(db.rows('handshake_visits')).toHaveLength(2);
   });
 
   it('the mid-visit check is issued once and a pass is recorded', async () => {

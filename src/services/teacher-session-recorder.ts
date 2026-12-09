@@ -1,4 +1,5 @@
 import '@/lib/server-only';
+import { closeHandshakeVisitForSession } from '@/lib/handshake/visit-sync';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -284,7 +285,12 @@ export async function closeSession(
     throw new SessionConflictError('This session has already been ended.');
   }
 
-  return data as TeacherSessionRow;
+  const closed = data as TeacherSessionRow;
+  if (closed.verification_method === 'handshake' && closed.session_end) {
+    // Keep the handshake record in step, however the session was ended.
+    await closeHandshakeVisitForSession(db, closed.id, closed.session_end);
+  }
+  return closed;
 }
 
 /**

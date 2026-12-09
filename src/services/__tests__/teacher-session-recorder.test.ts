@@ -147,6 +147,55 @@ describe('teacher session recorder', () => {
     expect(closed.notes).toContain('Ended by parent');
   });
 
+  it('closes the handshake visit when a handshake session is ended any other way', async () => {
+    const start = '2026-06-10T09:00:00Z';
+    const db = new FakeDb();
+    const session = await openSession(asClient(db), {
+      ...base,
+      method: 'handshake',
+    });
+    Object.assign(db.rows('teacher_sessions')[0] as object, {
+      session_start: start,
+    });
+    await db.from('handshake_visits').insert({
+      id: 'visit-1',
+      session_id: session.id,
+      mid_check_status: 'pending',
+      mid_check_due_at: '2026-06-10T09:20:00Z',
+      ended_at: null,
+      end_code_id: null,
+    });
+
+    // The parent ends it from the Visits list, 90 minutes in.
+    await closeSession(
+      asClient(db),
+      { ...session, session_start: start },
+      { endedAt: new Date('2026-06-10T10:30:00Z') }
+    );
+
+    const visit = db.rows('handshake_visits')[0]!;
+    expect(visit.ended_at).toBe('2026-06-10T10:30:00.000Z');
+    expect(visit.mid_check_status).toBe('missed');
+    expect(visit.end_code_id).toBeNull();
+  });
+
+  it('leaves other sessions and their visits alone', async () => {
+    const db = new FakeDb();
+    const session = await openSession(asClient(db), {
+      ...base,
+      method: 'qr_code',
+    });
+    await db.from('handshake_visits').insert({
+      id: 'visit-x',
+      session_id: 'some-other-session',
+      mid_check_status: 'pending',
+      mid_check_due_at: '2026-06-10T09:20:00Z',
+      ended_at: null,
+    });
+    await closeSession(asClient(db), session);
+    expect(db.rows('handshake_visits')[0]!.ended_at).toBeNull();
+  });
+
   it('will not end a session twice', async () => {
     const db = new FakeDb();
     const session = await openSession(asClient(db), {

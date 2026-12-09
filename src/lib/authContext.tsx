@@ -68,10 +68,6 @@ interface AuthContextType {
     /** True when the account exists but the email must be confirmed first. */
     needsEmailConfirmation?: boolean;
   }>;
-  createUser: (
-    userData: Omit<User, 'id' | 'createdAt' | 'lastActive'>
-  ) => Promise<{ success: boolean; user?: User; error?: string }>;
-  getAllUsers: () => User[];
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -375,24 +371,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const createUser = async (
-    userData: Omit<User, 'id' | 'createdAt' | 'lastActive'>
-  ): Promise<{ success: boolean; user?: User; error?: string }> => {
-    // For backward compatibility - redirect to signup
-    return signup(
-      userData.email,
-      'temporary-password-123', // User should change this
-      userData.name,
-      userData.role
-    );
-  };
-
-  const getAllUsers = (): User[] => {
-    // This function is deprecated - use Supabase queries instead
-    console.warn('getAllUsers() is deprecated. Use Supabase queries instead.');
-    return [];
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -403,8 +381,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         logout,
         signup,
-        createUser,
-        getAllUsers,
       }}
     >
       {children}
