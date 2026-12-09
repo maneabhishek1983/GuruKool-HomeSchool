@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Wifi } from 'lucide-react';
 import { Wordmark } from '@/components/brand/BrandLogo';
 import { CodeDisplay } from '@/components/handshake/CodeDisplay';
+import { Switch } from '@/components/handshake/Switch';
 import { ROTATE_MS, type IssuedCode } from '@/components/handshake/api';
 
 /**
@@ -24,7 +25,9 @@ export default function StandinPage() {
   }, []);
 
   const fetchCode = useCallback(async () => {
-    if (!token) {return;}
+    if (!token) {
+      return;
+    }
     const res = await fetch('/api/handshake/standin/code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,7 +46,9 @@ export default function StandinPage() {
   }, [token, online]);
 
   useEffect(() => {
-    if (!token) {return;}
+    if (!token) {
+      return;
+    }
     fetchCode();
     const t = setInterval(fetchCode, ROTATE_MS);
     return () => clearInterval(t);
@@ -66,17 +71,15 @@ export default function StandinPage() {
                 <h1 className="font-display text-lg font-semibold">
                   {issued ? `Hello ${issued.standinName}` : 'Loading…'}
                 </h1>
-                <label className="inline-flex items-center gap-2 text-sm font-medium">
+                <div className="inline-flex items-center gap-2 text-sm font-medium">
                   <Wifi size={16} strokeWidth={1.75} aria-hidden="true" />
                   Online
-                  <input
-                    type="checkbox"
-                    role="switch"
+                  <Switch
                     checked={online}
-                    onChange={e => setOnline(e.target.checked)}
-                    className="h-5 w-9 accent-[#1B4332]"
+                    onChange={setOnline}
+                    label="Online lesson"
                   />
-                </label>
+                </div>
               </div>
               <p className="mt-1 text-sm text-gk-muted">
                 Show this to the tutor when they arrive and when they leave.

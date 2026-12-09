@@ -10,6 +10,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { CodeDisplay } from './CodeDisplay';
+import { Switch } from './Switch';
 import {
   call,
   IssuedCode,
@@ -191,7 +192,9 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
     const res = await call<{ links: typeof links }>(
       `/api/handshake/standin${qs}`
     );
-    if (res.ok) {setLinks(res.data.links ?? []);}
+    if (res.ok) {
+      setLinks(res.data.links ?? []);
+    }
   }, [qs]);
   useEffect(() => {
     load();
@@ -235,7 +238,9 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
         className="mt-3 flex gap-2"
         onSubmit={e => {
           e.preventDefault();
-          if (name.trim()) {create();}
+          if (name.trim()) {
+            create();
+          }
         }}
       >
         <label className="sr-only" htmlFor="standin-name">
@@ -320,7 +325,13 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
  * online switch, today's handshake visits with Agree / Ask a question, and
  * stand-in links.
  */
-export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
+export function ClientHandshake({
+  isAdmin,
+  onOpenVisitsChange,
+}: {
+  isAdmin: boolean;
+  onOpenVisitsChange?: (open: VisitView[]) => void;
+}) {
   const [eligible, setEligible] = useState<boolean | null>(null);
   const [families, setFamilies] = useState<{ id: string; name: string }[]>([]);
   const [familyId, setFamilyId] = useState<string | undefined>(undefined);
@@ -337,7 +348,9 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
       setEligible(res.ok && res.data.eligible);
       const fams = res.data.families ?? [];
       setFamilies(fams);
-      if (isAdmin && fams[0]) {setFamilyId(fams[0].id);}
+      if (isAdmin && fams[0]) {
+        setFamilyId(fams[0].id);
+      }
     });
   }, [isAdmin]);
 
@@ -363,26 +376,35 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
     const res = await call<{ visits: VisitView[] }>(
       `/api/handshake/visits${familyId ? `?familyId=${encodeURIComponent(familyId)}` : ''}`
     );
-    if (!res.ok) {return;}
+    if (!res.ok) {
+      return;
+    }
     const list = res.data.visits ?? [];
     setVisits(list);
+    onOpenVisitsChange?.(list.filter(v => !v.endedAt));
     // A scan changed something: show a fresh code straight away.
     const sig = list
       .map(v => `${v.id}:${v.midCheck.status}:${v.endedAt ?? ''}`)
       .join('|');
-    if (lastSeen.current && sig !== lastSeen.current) {fetchCode();}
+    if (lastSeen.current && sig !== lastSeen.current) {
+      fetchCode();
+    }
     lastSeen.current = sig;
-  }, [familyId, fetchCode]);
+  }, [familyId, fetchCode, onOpenVisitsChange]);
 
   useEffect(() => {
-    if (!ready) {return;}
+    if (!ready) {
+      return;
+    }
     fetchCode();
     const t = setInterval(fetchCode, ROTATE_MS);
     return () => clearInterval(t);
   }, [ready, fetchCode]);
 
   useEffect(() => {
-    if (!ready) {return;}
+    if (!ready) {
+      return;
+    }
     loadVisits();
     const t = setInterval(loadVisits, 5000);
     return () => clearInterval(t);
@@ -400,6 +422,7 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
     );
   }
 
+  const openVisits = visits.filter(v => !v.endedAt);
   const today = new Date().toDateString();
   const todays = visits.filter(
     v => new Date(v.startedAt).toDateString() === today
@@ -426,20 +449,27 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
         )}
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-lg font-semibold text-gk-ink">
-            Show this to the tutor
+            {openVisits.length > 0
+              ? 'Show this to the tutor to finish'
+              : 'Show this to the tutor'}
           </h2>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-gk-ink">
+          <div className="inline-flex items-center gap-2 text-sm font-medium text-gk-ink">
             <Wifi size={16} strokeWidth={STROKE} aria-hidden="true" />
-            Online lesson
-            <input
-              type="checkbox"
-              role="switch"
+            <span>Online lesson</span>
+            <Switch
               checked={online}
-              onChange={e => setOnline(e.target.checked)}
-              className="h-5 w-9 cursor-pointer accent-[#1B4332]"
+              onChange={setOnline}
+              label="Online lesson"
             />
-          </label>
+          </div>
         </div>
+        {openVisits.map(v => (
+          <p key={v.id} className="mt-1 text-sm font-medium text-gk-ink">
+            {v.teacherName ?? 'The tutor'} is with{' '}
+            {v.studentName ?? 'your child'} since {time(v.startedAt)}. When they
+            finish, they scan this code.
+          </p>
+        ))}
         <p className="mt-1 text-sm text-gk-muted">
           {online
             ? 'Read the six digits to the tutor; they type them in.'
