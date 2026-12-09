@@ -1,0 +1,44 @@
+[api-contract] › e2e/api-contract.spec.ts:132:11 › API contract — unauthenticated requests › GET /api/biometric/revoke rejects unauthenticated 
+[api-contract] › e2e/api-contract.spec.ts:132:11 › API contract — unauthenticated requests › GET /api/credentials rejects unauthenticated 
+[api-contract] › e2e/api-contract.spec.ts:132:11 › API contract — unauthenticated requests › GET /api/location/verify rejects unauthenticated 
+[api-contract] › e2e/api-contract.spec.ts:132:11 › API contract — unauthenticated requests › GET /api/metrics rejects unauthenticated 
+[api-contract] › e2e/api-contract.spec.ts:132:11 › API contract — unauthenticated requests › GET /api/qr/generate rejects unauthenticated 
+[api-contract] › e2e/api-contract.spec.ts:163:11 › API contract — public routes respond › GET /api/health is reachable 
+[api-contract] › e2e/api-contract.spec.ts:163:11 › API contract — public routes respond › POST /api/test is reachable 
+[api-contract] › e2e/api-contract.spec.ts:179:11 › API contract — secret-guarded routes › GET /api/cron/qr-refresh rejects without secret 
+[chromium] › e2e/auth-flow.spec.ts:107:7 › Authentication Flow › should handle role-based access control 
+[chromium] › e2e/auth-flow.spec.ts:136:7 › Authentication Flow › should handle session timeout ─
+[chromium] › e2e/auth-flow.spec.ts:154:7 › Authentication Flow › should handle network errors gracefully 
+[chromium] › e2e/auth-flow.spec.ts:21:7 › Authentication Flow › should show QR code when QR option is selected 
+[chromium] › e2e/auth-flow.spec.ts:32:7 › Authentication Flow › should handle traditional login with valid credentials 
+[chromium] › e2e/auth-flow.spec.ts:44:7 › Authentication Flow › should show error message for invalid credentials 
+[chromium] › e2e/auth-flow.spec.ts:56:7 › Authentication Flow › should handle QR code authentication flow 
+[chromium] › e2e/auth-flow.spec.ts:88:7 › Authentication Flow › should handle logout flow ──────
+[chromium] › e2e/auth-flow.spec.ts:8:7 › Authentication Flow › should display login page with QR code option 
+[chromium] › e2e/contact-admin.spec.ts:142:7 › Contact Administrator Functionality › API endpoint responds correctly 
+[chromium] › e2e/contact-admin.spec.ts:46:7 › Contact Administrator Functionality › Contact form submission works 
+[chromium] › e2e/contact-admin.spec.ts:91:7 › Contact Administrator Functionality › Contact admin link from login page works 
+[chromium] › e2e/contact-admin.spec.ts:9:7 › Contact Administrator Functionality › Contact admin page loads correctly 
+[chromium] › e2e/parent-journey.spec.ts:4:7 › Parent Journey E2E › parent session loads dashboard with core actions 
+[chromium] › e2e/regression-testing.spec.ts:116:9 › Regression Testing › Performance Regression › Page load times are acceptable 
+[chromium] › e2e/regression-testing.spec.ts:15:9 › Regression Testing › Core Application Functionality › Homepage loads correctly 
+[chromium] › e2e/regression-testing.spec.ts:180:9 › Regression Testing › State Management › Application state consistency 
+[chromium] › e2e/regression-testing.spec.ts:27:9 › Regression Testing › Core Application Functionality › Homepage content is accessible 
+[chromium] › e2e/regression-testing.spec.ts:41:9 › Regression Testing › Core Application Functionality › Responsive design works on different screen sizes 
+[chromium] › e2e/regression-testing.spec.ts:68:9 › Regression Testing › Authentication System › QR authentication page loads 
+[chromium] › e2e/regression-testing.spec.ts:77:9 › Regression Testing › API Endpoints › Health check endpoint 
+[chromium] › e2e/regression-testing.spec.ts:86:9 › Regression Testing › API Endpoints › Metrics endpoint exists 
+[chromium] › e2e/security-penetration.spec.ts:126:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A07:2021 - Authentication Failures 
+[chromium] › e2e/security-penetration.spec.ts:15:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A01:2021 - Broken Access Control 
+[chromium] › e2e/security-penetration.spec.ts:171:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A09:2021 - Security Logging Failures 
+[chromium] › e2e/security-penetration.spec.ts:188:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A10:2021 - Server-Side Request Forgery 
+[chromium] › e2e/security-penetration.spec.ts:235:9 › Security & Penetration Testing › XSS (Cross-Site Scripting) Tests › Stored XSS in forms 
+[chromium] › e2e/security-penetration.spec.ts:258:9 › Security & Penetration Testing › CSRF (Cross-Site Request Forgery) Tests › CSRF protection on state-changing operations 
+[chromium] › e2e/security-penetration.spec.ts:268:9 › Security & Penetration Testing › CSRF (Cross-Site Request Forgery) Tests › CSRF token validation 
+[chromium] › e2e/security-penetration.spec.ts:301:9 › Security & Penetration Testing › Rate Limiting Tests › API rate limiting 
+[chromium] › e2e/security-penetration.spec.ts:314:9 › Security & Penetration Testing › Rate Limiting Tests › Login rate limiting 
+[chromium] › e2e/security-penetration.spec.ts:31:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A02:2021 - Cryptographic Failures 
+[chromium] › e2e/security-penetration.spec.ts:331:9 › Security & Penetration Testing › Input Validation Tests › File upload validation 
+[chromium] › e2e/security-penetration.spec.ts:351:9 › Security & Penetration Testing › Input Validation Tests › Input sanitization 
+[chromium] › e2e/security-penetration.spec.ts:47:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A03:2021 - Injection Attacks 
+[chromium] › e2e/security-penetration.spec.ts:76:9 › Security & Penetration Testing › OWASP Top 10 Security Tests › A04:2021 - Insecure Design 
