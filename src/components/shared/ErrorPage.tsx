@@ -4,6 +4,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { LiquidButton } from '@/components/ui/LiquidButton';
+import {
+  AlertTriangle,
+  Home,
+  Lock,
+  RefreshCw,
+  Search,
+  SearchX,
+  WifiOff,
+  type LucideIcon,
+} from 'lucide-react';
 
 export type ErrorType = '404' | '500' | 'offline' | '403';
 
@@ -17,40 +27,47 @@ interface ErrorPageProps {
   className?: string;
 }
 
-const errorConfig: Record<ErrorType, {
-  image: string;
-  defaultTitle: string;
-  defaultDescription: string;
-  gradient: string;
-  icon: string;
-}> = {
+const errorConfig: Record<
+  ErrorType,
+  {
+    image: string;
+    defaultTitle: string;
+    defaultDescription: string;
+    gradient: string;
+    icon: LucideIcon;
+  }
+> = {
   '404': {
     image: '/images/optimized/errors/404.webp',
     defaultTitle: 'Page Not Found',
-    defaultDescription: 'The page you\'re looking for doesn\'t exist or has been moved to a new location.',
+    defaultDescription:
+      "The page you're looking for doesn't exist or has been moved to a new location.",
     gradient: 'from-blue-500 to-purple-500',
-    icon: '🔍',
+    icon: SearchX,
   },
   '500': {
     image: '/images/optimized/errors/500.webp',
     defaultTitle: 'Server Error',
-    defaultDescription: 'Something went wrong on our end. Our team has been notified and is working to fix it.',
+    defaultDescription:
+      'Something went wrong on our end. Our team has been notified and is working to fix it.',
     gradient: 'from-red-500 to-orange-500',
-    icon: '⚠️',
+    icon: AlertTriangle,
   },
-  'offline': {
+  offline: {
     image: '/images/optimized/errors/offline.webp',
-    defaultTitle: 'You\'re Offline',
-    defaultDescription: 'Please check your internet connection and try again. Some features may not be available offline.',
+    defaultTitle: "You're Offline",
+    defaultDescription:
+      'Please check your internet connection and try again. Some features may not be available offline.',
     gradient: 'from-gray-500 to-slate-500',
-    icon: '📡',
+    icon: WifiOff,
   },
   '403': {
     image: '/images/optimized/errors/404.webp',
     defaultTitle: 'Access Denied',
-    defaultDescription: 'You don\'t have permission to access this page. Please contact your administrator.',
+    defaultDescription:
+      "You don't have permission to access this page. Please contact your administrator.",
     gradient: 'from-amber-500 to-red-500',
-    icon: '🔒',
+    icon: Lock,
   },
 };
 
@@ -68,7 +85,9 @@ export default function ErrorPage({
   const displayDescription = description || config.defaultDescription;
 
   return (
-    <div className={`min-h-screen flex items-center justify-center py-12 px-6 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 ${className}`}>
+    <div
+      className={`min-h-screen flex items-center justify-center py-12 px-6 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 ${className}`}
+    >
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
@@ -78,7 +97,9 @@ export default function ErrorPage({
         {/* Glass Card Container */}
         <div className="relative backdrop-blur-xl bg-white/60 dark:bg-gray-800/60 rounded-3xl p-12 border border-white/30 shadow-2xl overflow-hidden">
           {/* Gradient Background */}
-          <div className={`absolute inset-0 bg-gradient-to-br ${config.gradient} opacity-5`} />
+          <div
+            className={`absolute inset-0 bg-gradient-to-br ${config.gradient} opacity-5`}
+          />
 
           {/* Content Grid */}
           <div className="relative z-10 grid md:grid-cols-2 gap-12 items-center">
@@ -132,7 +153,7 @@ export default function ErrorPage({
                 transition={{ delay: 0.3 }}
                 className={`inline-flex items-center gap-2 mb-6 px-4 py-2 rounded-full bg-gradient-to-r ${config.gradient} text-white font-bold text-sm w-fit`}
               >
-                <span className="text-2xl">{config.icon}</span>
+                <config.icon size={20} strokeWidth={1.75} aria-hidden="true" />
                 <span>Error {type}</span>
               </motion.div>
 
@@ -166,25 +187,38 @@ export default function ErrorPage({
                 {showHomeButton && (
                   <Link href="/">
                     <LiquidButton variant="primary" size="lg">
-                      🏠 Go Home
+                      <span className="inline-flex items-center gap-2">
+                        <Home size={20} strokeWidth={1.75} aria-hidden="true" />
+                        Go home
+                      </span>
                     </LiquidButton>
                   </Link>
                 )}
 
                 {showRetryButton && onRetry && (
-                  <LiquidButton
-                    variant="secondary"
-                    size="lg"
-                    onClick={onRetry}
-                  >
-                    🔄 Try Again
+                  <LiquidButton variant="secondary" size="lg" onClick={onRetry}>
+                    <span className="inline-flex items-center gap-2">
+                      <RefreshCw
+                        size={20}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      Try again
+                    </span>
                   </LiquidButton>
                 )}
 
                 {type === '404' && (
                   <Link href="/">
                     <LiquidButton variant="secondary" size="lg">
-                      🔍 Browse Site
+                      <span className="inline-flex items-center gap-2">
+                        <Search
+                          size={20}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        Browse the site
+                      </span>
                     </LiquidButton>
                   </Link>
                 )}
@@ -197,17 +231,24 @@ export default function ErrorPage({
                 transition={{ delay: 0.8 }}
                 className="mt-8 text-sm text-gray-500 dark:text-gray-400"
               >
-                {type === '500' && 'Error ID: ' + Math.random().toString(36).substring(7).toUpperCase()}
+                {type === '500' &&
+                  'Error ID: ' +
+                    Math.random().toString(36).substring(7).toUpperCase()}
                 {type === 'offline' && 'Trying to reconnect...'}
-                {type === '404' && 'If you believe this is a mistake, please contact support.'}
+                {type === '404' &&
+                  'If you believe this is a mistake, please contact support.'}
                 {type === '403' && 'Need access? Contact your administrator.'}
               </motion.p>
             </div>
           </div>
 
           {/* Decorative gradient orbs */}
-          <div className={`absolute -top-32 -right-32 w-64 h-64 bg-gradient-to-br ${config.gradient} rounded-full blur-3xl opacity-20`} />
-          <div className={`absolute -bottom-32 -left-32 w-64 h-64 bg-gradient-to-br ${config.gradient} rounded-full blur-3xl opacity-20`} />
+          <div
+            className={`absolute -top-32 -right-32 w-64 h-64 bg-gradient-to-br ${config.gradient} rounded-full blur-3xl opacity-20`}
+          />
+          <div
+            className={`absolute -bottom-32 -left-32 w-64 h-64 bg-gradient-to-br ${config.gradient} rounded-full blur-3xl opacity-20`}
+          />
         </div>
 
         {/* Additional Help Links */}
@@ -221,10 +262,16 @@ export default function ErrorPage({
             Need help? Check out these resources:
           </p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link href="/contact-admin" className="text-blue-600 dark:text-blue-400 hover:underline">
+            <Link
+              href="/contact-admin"
+              className="text-blue-600 dark:text-blue-400 hover:underline"
+            >
               Contact Support
             </Link>
-            <Link href="/status" className="text-blue-600 dark:text-blue-400 hover:underline">
+            <Link
+              href="/status"
+              className="text-blue-600 dark:text-blue-400 hover:underline"
+            >
               System Status
             </Link>
           </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuthContext, User } from '@/lib/authContext';
+import { AlertTriangle } from 'lucide-react';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -63,7 +64,12 @@ export function AuthGuard({
           animate={{ opacity: 1, y: 0 }}
         >
           <div className="w-16 h-16 bg-error-100 rounded-full flex items-center justify-center mx-auto">
-            <span className="text-2xl">⚠️</span>
+            <AlertTriangle
+              size={28}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="text-error-700"
+            />
           </div>
 
           <div>

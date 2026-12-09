@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { ScanLine } from 'lucide-react';
 
 interface QRScannerProps {
   onScan: (data: string) => void;
@@ -39,11 +40,14 @@ export function QRScanner({
   const [manualCode, setManualCode] = useState('');
   const [scanAttempts, setScanAttempts] = useState(0);
 
+  // Scanner progress, for development only. Never include what a code
+  // contains: it is a signed check-in token.
   const addDebugLog = (message: string) => {
-    const timestamp = new Date().toLocaleTimeString();
-    const logMessage = `[${timestamp}] ${message}`;
-    console.log(logMessage);
-    setDebugLog(prev => [...prev.slice(-4), logMessage]); // Keep last 5 logs
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
+    const timestamp = new Date().toLocaleTimeString('en-GB');
+    setDebugLog(prev => [...prev.slice(-4), `[${timestamp}] ${message}`]);
   };
 
   // Get available cameras on mount
@@ -129,7 +133,7 @@ export function QRScanner({
           },
         },
         decodedText => {
-          addDebugLog(`✅ QR SCANNED: ${decodedText.substring(0, 50)}...`);
+          addDebugLog('Code scanned');
           setError(null);
           onScanRef.current(decodedText);
 
@@ -148,14 +152,14 @@ export function QRScanner({
         }
       );
 
-      addDebugLog('✅ Scanner ready - scanning...');
+      addDebugLog('Scanner ready');
       setCameraStarted(true);
       setIsScanning(true);
       setError(null);
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to start camera';
-      addDebugLog(`❌ ERROR: ${errorMessage}`);
+      addDebugLog(`Error: ${errorMessage}`);
 
       if (
         errorMessage.includes('NotAllowedError') ||
@@ -181,7 +185,7 @@ export function QRScanner({
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (manualCode.trim()) {
-      addDebugLog(`Manual entry: ${manualCode.substring(0, 30)}...`);
+      addDebugLog('Code entered by hand');
       onScanRef.current(manualCode.trim());
       setManualCode('');
       setShowManualEntry(false);
@@ -203,11 +207,14 @@ export function QRScanner({
 
           {isScanning && (
             <div className="mt-4 text-center text-sm text-gray-600">
-              <p>📱 Position QR code in the camera view</p>
+              <p className="inline-flex items-center gap-2">
+                <ScanLine size={18} strokeWidth={1.75} aria-hidden="true" />
+                Hold the QR code inside the frame
+              </p>
               <p className="text-xs mt-2">
                 {scanAttempts > 50
-                  ? '⚠️ Having trouble? Try the manual entry option below'
-                  : 'Hold steady - scanning from screen may take a moment'}
+                  ? 'Having trouble? Type the code in instead, below.'
+                  : 'Hold steady – reading a code from a screen can take a moment.'}
               </p>
             </div>
           )}
@@ -222,7 +229,7 @@ export function QRScanner({
           {debugLog.length > 0 && (
             <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
               <p className="text-xs font-semibold text-blue-900 mb-2">
-                📋 Scanner Debug Log:
+                Scanner log (development only)
               </p>
               <div className="space-y-1">
                 {debugLog.map((log, index) => (
@@ -241,7 +248,7 @@ export function QRScanner({
                 onClick={() => setShowManualEntry(true)}
                 className="text-sm text-blue-600 hover:text-blue-800 underline"
               >
-                📝 Camera not working? Enter code manually
+                Camera not working? Type the code in
               </button>
             </div>
           )}
@@ -250,7 +257,7 @@ export function QRScanner({
         /* Manual Entry Form */
         <div className="p-4 bg-white rounded-lg border border-gray-200">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            📝 Manual Code Entry
+            Type the code in
           </h3>
           <form onSubmit={handleManualSubmit} className="space-y-4">
             <div>

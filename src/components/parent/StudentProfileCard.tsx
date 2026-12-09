@@ -100,19 +100,6 @@ export default function StudentProfileCard({
   const assignedTeacherDetails = (student.assignedTeachers || [])
     .map(teacherId => teachers.find(t => t.id === teacherId))
     .filter((t): t is TeacherProfile => t !== undefined);
-  const getCountryFlag = (country: Country) => {
-    switch (country) {
-      case 'UK':
-        return '🇬🇧';
-      case 'US':
-        return '🇺🇸';
-      case 'India':
-        return '🇮🇳';
-      default:
-        return '🌍';
-    }
-  };
-
   const getCostColor = (cost: string) => {
     switch (cost) {
       case 'free':
@@ -192,9 +179,7 @@ export default function StudentProfileCard({
                 <div className="flex items-center space-x-2 text-sm opacity-90">
                   <span>{student.age} years old</span>
                   <span>•</span>
-                  <span>
-                    {getCountryFlag(student.country)} {student.country}
-                  </span>
+                  <span>{student.country}</span>
                   <span>•</span>
                   <span>{student.academicStandard.name}</span>
                 </div>

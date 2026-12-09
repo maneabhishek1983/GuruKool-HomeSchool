@@ -5,6 +5,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { timesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { useAuthContext } from '@/lib/authContext';
 import { QRScanner } from '@/components/shared/QRScanner';
+import {
+  Camera,
+  Check,
+  Keyboard,
+  LogIn,
+  LogOut,
+  Smartphone,
+} from 'lucide-react';
 
 interface QRCheckInOutProps {
   onSuccess?: (entry: TimesheetEntry) => void;
@@ -42,7 +50,9 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
 
     try {
       // Use API endpoint to bypass RLS and get active session
-      const response = await fetch(`/api/teacher-sessions/active?userId=${user.id}`);
+      const response = await fetch(
+        `/api/teacher-sessions/active?userId=${user.id}`
+      );
       const data = await response.json();
 
       if (data.activeSession) {
@@ -112,14 +122,16 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
 
       // Check if it's the new simple format (GK:{id}) or legacy JSON format
       const isSimpleFormat = scannedData.startsWith('GK:');
-      const isTeacherAuthFormat = !isSimpleFormat && (() => {
-        try {
-          const parsed = JSON.parse(scannedData);
-          return parsed.type === 'teacher_auth';
-        } catch {
-          return false;
-        }
-      })();
+      const isTeacherAuthFormat =
+        !isSimpleFormat &&
+        (() => {
+          try {
+            const parsed = JSON.parse(scannedData);
+            return parsed.type === 'teacher_auth';
+          } catch {
+            return false;
+          }
+        })();
 
       // Use TeacherQRService API for both simple format and teacher_auth type
       if (isSimpleFormat || isTeacherAuthFormat) {
@@ -276,7 +288,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                 <>
                   <div className="w-64 h-64 mx-auto bg-neutral-100 rounded-2xl flex items-center justify-center">
                     <div className="text-center">
-                      <div className="text-6xl mb-4">📱</div>
+                      <Smartphone
+                        size={56}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="mx-auto mb-4 text-neutral-400"
+                      />
                       <p className="text-neutral-600">Ready to scan QR code</p>
                     </div>
                   </div>
@@ -286,19 +303,34 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                       onClick={() => setShowScanner(true)}
                       className="w-full px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors"
                     >
-                      📷 Open Camera Scanner
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <Camera
+                          size={20}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        Open camera scanner
+                      </span>
                     </button>
 
                     <button
                       onClick={() => setShowManualInput(true)}
                       className="w-full px-6 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-medium rounded-xl transition-colors"
                     >
-                      📝 Enter Code Manually
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <Keyboard
+                          size={20}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        Enter code manually
+                      </span>
                     </button>
                   </div>
 
                   <p className="text-xs text-neutral-500">
-                    Ask the parent to show their QR code, or have them copy the code for you
+                    Ask the parent to show their QR code, or have them copy the
+                    code for you
                   </p>
                 </>
               ) : showScanner ? (
@@ -334,7 +366,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                 /* Manual Code Entry Form */
                 <div className="space-y-4">
                   <div className="text-center mb-4">
-                    <div className="text-4xl mb-2">📝</div>
+                    <Keyboard
+                      size={36}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="mx-auto mb-2 text-neutral-500"
+                    />
                     <h3 className="text-lg font-semibold text-neutral-900">
                       Enter Code Manually
                     </h3>
@@ -384,7 +421,8 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
 
                   <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
                     <p className="text-xs text-blue-700">
-                      <strong>Tip:</strong> Ask the parent to click "Copy Code for Teacher" on their QR code screen, then paste it here.
+                      <strong>Tip:</strong> Ask the parent to click "Copy Code
+                      for Teacher" on their QR code screen, then paste it here.
                     </p>
                   </div>
                 </div>
@@ -403,7 +441,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
             >
               <div className="text-center">
                 <div className="w-16 h-16 mx-auto bg-success-100 rounded-full flex items-center justify-center mb-4">
-                  <span className="text-3xl">✓</span>
+                  <Check
+                    size={30}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="text-success-700"
+                  />
                 </div>
                 <h3 className="text-xl font-semibold text-neutral-900 mb-2">
                   QR Code Scanned Successfully
@@ -419,7 +462,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                   whileHover={{ scale: activeCheckIn ? 1 : 1.02 }}
                   whileTap={{ scale: activeCheckIn ? 1 : 0.98 }}
                 >
-                  <div className="text-4xl mb-2">🟢</div>
+                  <LogIn
+                    size={36}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="mx-auto mb-2 text-success-600"
+                  />
                   <h4 className="font-semibold text-success-800 mb-1">
                     Check In
                   </h4>
@@ -438,7 +486,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                   whileHover={{ scale: activeCheckIn ? 1.02 : 1 }}
                   whileTap={{ scale: activeCheckIn ? 0.98 : 1 }}
                 >
-                  <div className="text-4xl mb-2">🔴</div>
+                  <LogOut
+                    size={36}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="mx-auto mb-2 text-error-600"
+                  />
                   <h4 className="font-semibold text-error-800 mb-1">
                     Check Out
                   </h4>
@@ -520,7 +573,12 @@ export function QRCheckInOut({ onSuccess, onError }: QRCheckInOutProps) {
                 transition={{ type: 'spring', stiffness: 200, damping: 15 }}
                 className="w-20 h-20 mx-auto bg-success-100 rounded-full flex items-center justify-center"
               >
-                <span className="text-5xl">✓</span>
+                <Check
+                  size={44}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-success-700"
+                />
               </motion.div>
               <div>
                 <h3 className="text-2xl font-bold text-success-800 mb-2">

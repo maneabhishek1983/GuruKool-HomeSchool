@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import { WhatsAppShare } from '@/components/shared/WhatsAppShare';
+import { invitationMessage } from '@/lib/whatsapp';
 
 interface TeacherInviteProps {
   teacherId: string;
@@ -101,6 +103,11 @@ export default function TeacherInvite({
             >
               {copied ? 'Copied' : 'Copy link'}
             </button>
+            <WhatsAppShare
+              text={invitationMessage(link, teacherName)}
+              label="WhatsApp"
+              size="sm"
+            />
             <button
               type="button"
               onClick={createLink}
@@ -112,7 +119,7 @@ export default function TeacherInvite({
           </div>
           {expiresAt && (
             <p className="text-xs text-amber-800">
-              Expires {new Date(expiresAt).toLocaleDateString()}.
+              Expires {new Date(expiresAt).toLocaleDateString('en-GB')}.
             </p>
           )}
         </div>

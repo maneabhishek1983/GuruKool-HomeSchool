@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAuthContext } from '@/lib/authContext';
 import { apiFetch } from '@/lib/api-client';
 import { useTabParam } from '@/lib/useTabParam';
+import { VisitTimeline } from '@/components/admin/VisitTimeline';
 
 type TabId = 'overview' | 'users' | 'visits';
 const ADMIN_TABS = ['overview', 'users', 'visits'] as const;
@@ -48,13 +49,6 @@ const ROLE_LABEL: Record<string, string> = {
   teacher: 'Tutor',
   admin: 'Admin',
 };
-const METHOD_LABEL: Record<string, string> = {
-  qr_code: 'QR code',
-  face_recognition: 'Face',
-  biometric: 'Fingerprint',
-  handshake: 'Handshake',
-  manual: 'Manual',
-};
 
 const day = (iso: string | null) =>
   iso
@@ -64,25 +58,6 @@ const day = (iso: string | null) =>
         year: 'numeric',
       })
     : '–';
-const clock = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleTimeString('en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '';
-const length = (minutes: number | null, open: boolean) => {
-  if (open) {
-    return 'In progress';
-  }
-  if (minutes === null) {
-    return '–';
-  }
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h ? `${h} h ${m} min` : `${m} min`;
-};
-
 /**
  * The operator's view: real counts, every account and the latest visits.
  * Read only. Accounts are never created here: parents sign up themselves and
@@ -163,7 +138,7 @@ export default function AdminDashboard() {
               </div>
             ))}
           </dl>
-          <VisitList visits={data.recentVisits.slice(0, 6)} />
+          <VisitsSection visits={data.recentVisits} compact />
           <p className="text-sm text-gk-muted">
             Accounts are not created here. Parents sign up themselves; tutors
             join from a family&rsquo;s invitation.
@@ -206,13 +181,19 @@ export default function AdminDashboard() {
       )}
 
       {data && activeTab === 'visits' && (
-        <VisitList visits={data.recentVisits} />
+        <VisitsSection visits={data.recentVisits} />
       )}
     </div>
   );
 }
 
-function VisitList({ visits }: { visits: Overview['recentVisits'] }) {
+function VisitsSection({
+  visits,
+  compact = false,
+}: {
+  visits: Overview['recentVisits'];
+  compact?: boolean;
+}) {
   return (
     <section aria-labelledby="admin-visits">
       <h2
@@ -221,34 +202,7 @@ function VisitList({ visits }: { visits: Overview['recentVisits'] }) {
       >
         Latest visits
       </h2>
-      {visits.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-5 text-sm text-gk-muted">
-          No visits recorded yet.
-        </p>
-      ) : (
-        <ul className="divide-y divide-gk-hairline overflow-hidden rounded-2xl border border-gk-hairline bg-white">
-          {visits.map(v => (
-            <li
-              key={v.id}
-              className="flex flex-wrap items-center justify-between gap-2 p-4"
-            >
-              <div className="min-w-0">
-                <p className="font-semibold text-gk-ink">
-                  {v.tutor ?? 'Tutor'} with {v.child ?? 'a child'}
-                </p>
-                <p className="tabular text-sm text-gk-muted">
-                  {day(v.startedAt)} · {clock(v.startedAt)}
-                  {v.endedAt ? `–${clock(v.endedAt)}` : ''} ·{' '}
-                  {METHOD_LABEL[v.method ?? ''] ?? 'Unknown'}
-                </p>
-              </div>
-              <span className="tabular text-sm font-semibold text-gk-ink">
-                {length(v.minutes, !v.endedAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <VisitTimeline visits={visits} compact={compact} />
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { TeacherQRService, TeacherQRCode } from '@/services/teacher-qr.service';
 import { supabase } from '@/lib/supabase';
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+import { LogIn, LogOut } from 'lucide-react';
 
 interface TeacherQRCodesProps {
   teacherId: string;
@@ -362,16 +363,18 @@ export default function TeacherQRCodes({
               >
                 <div className="flex items-center space-x-3">
                   <div
-                    className={`text-3xl ${
+                    className={`${
                       sessionNotification.type === 'check_in'
                         ? 'animate-bounce'
                         : ''
                     }`}
                   >
                     {sessionNotification.type === 'check_in' ||
-                    sessionNotification.type === 'active'
-                      ? '✅'
-                      : '👋'}
+                    sessionNotification.type === 'active' ? (
+                      <LogIn size={30} strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <LogOut size={30} strokeWidth={1.75} aria-hidden="true" />
+                    )}
                   </div>
                   <div>
                     <p

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import { CalendarCheck, Clock, LogIn, RefreshCw, Users } from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DataSheetsManager } from '@/components/teacher/DataSheetsManager';
@@ -188,6 +189,7 @@ export default function TeacherDashboard() {
             teacherName={user.name}
             activeSessions={dashboardStats.activeSessions}
             totalHours={dashboardStats.totalHoursThisWeek}
+            loading={isLoadingStats}
             {...(upcomingSession ? { upcomingSession } : {})}
             onCheckIn={() => setActiveTab('checkin')}
             onViewSchedule={() => setActiveTab('sessions')}
@@ -431,7 +433,12 @@ export default function TeacherDashboard() {
                       </div>
                     ) : assignedStudents.length === 0 ? (
                       <div className="text-center py-8">
-                        <div className="text-4xl mb-3">👨‍🎓</div>
+                        <Users
+                          size={36}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                          className="mx-auto mb-3 text-gk-subtle"
+                        />
                         <p className="text-slate-600">
                           No students assigned yet
                         </p>
@@ -496,26 +503,26 @@ export default function TeacherDashboard() {
                     <div className="space-y-3">
                       {[
                         {
-                          label: 'Check In / Out',
-                          icon: '📍',
+                          label: 'Check in or out',
+                          icon: LogIn,
                           color: 'from-green-500 to-emerald-600',
                           action: () => setActiveTab('checkin'),
                         },
                         {
-                          label: 'View Timesheet',
-                          icon: '📊',
+                          label: 'Hours',
+                          icon: Clock,
                           color: 'from-blue-500 to-blue-600',
                           action: () => setActiveTab('timesheet'),
                         },
                         {
-                          label: 'Manage Sessions',
-                          icon: '📅',
+                          label: 'Visits',
+                          icon: CalendarCheck,
                           color: 'from-amber-500 to-orange-600',
                           action: () => setActiveTab('sessions'),
                         },
                         {
-                          label: 'Refresh Data',
-                          icon: '🔄',
+                          label: 'Refresh',
+                          icon: RefreshCw,
                           color: 'from-teal-500 to-teal-600',
                           action: () => loadDashboardStats(),
                         },
@@ -534,7 +541,11 @@ export default function TeacherDashboard() {
                             <div
                               className={`w-10 h-10 bg-gradient-to-br ${action.color} rounded-lg flex items-center justify-center text-white shadow-lg`}
                             >
-                              <span className="text-lg">{action.icon}</span>
+                              <action.icon
+                                size={20}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
                             </div>
                             <span className="font-medium text-slate-900">
                               {action.label}
@@ -559,59 +570,6 @@ export default function TeacherDashboard() {
                   </div>
                 </motion.div>
               </div>
-
-              {/* Academic Standards Support */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.5 }}
-                className="mt-8 bg-white/90 backdrop-blur-xl rounded-2xl shadow-lg border border-slate-200/50 overflow-hidden"
-              >
-                <div className="px-6 py-4 border-b border-slate-200/50 bg-gradient-to-r from-slate-50 to-white">
-                  <h2 className="text-lg font-semibold text-slate-900">
-                    Academic Standards Support
-                  </h2>
-                </div>
-                <div className="p-6">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {[
-                      {
-                        flag: '🇬🇧',
-                        title: 'UK Curriculum',
-                        desc: 'National Curriculum for England with Reception through Year 11',
-                      },
-                      {
-                        flag: '🇺🇸',
-                        title: 'US Standards',
-                        desc: 'Common Core State Standards with Kindergarten through Grade 12',
-                      },
-                      {
-                        flag: '🇮🇳',
-                        title: 'India NEP 2020',
-                        desc: 'National Education Policy with Foundation through Higher Secondary',
-                      },
-                    ].map((standard, index) => (
-                      <motion.div
-                        key={index}
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.1 * index }}
-                        className="text-center p-6 bg-gradient-to-b from-white to-slate-50 rounded-xl border border-slate-100 hover:border-blue-200 hover:shadow-lg transition-all duration-300"
-                      >
-                        <div className="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center mx-auto mb-3">
-                          <span className="text-2xl">{standard.flag}</span>
-                        </div>
-                        <h3 className="font-medium text-slate-900 mb-2">
-                          {standard.title}
-                        </h3>
-                        <p className="text-sm text-slate-600">
-                          {standard.desc}
-                        </p>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
             </motion.div>
           )}
 
