@@ -136,3 +136,28 @@ The handshake E2E tests, and the existing E2E failures above, need (a) or (b) to
 3. **Allow-list:** is an env var `HANDSHAKE_PILOT_PARENT_IDS` acceptable for the pilot, given that changing it needs a redeploy?
 4. **Database:** may I create a Supabase branch for the migration and E2E (paid while it exists)? Or will you run a local Supabase?
 5. **New dependencies:** none needed. The QR image is drawn with the `qrcode` package the project already uses, and the random source is Node `crypto`.
+
+---
+
+## 7. Agreed design (9 Dec 2026) – supersedes the proposals above where they differ
+
+**Decisions from Abhishek:**
+- **One teacher works with one child at a time.** Several teachers can each run their own visit with a different child of the same family at once. One handshake = one teacher + one child = one `teacher_sessions` row. There is no tick screen and no `handshake_visit_students` table.
+  - If the teacher is assigned to one child in that family, the scan starts the visit at once.
+  - If they are assigned to more than one, they pick the child before scanning.
+- **Stand-ins are in the pilot,** with a revocable link stored in the database.
+- **Pilot list:** `HANDSHAKE_PILOT_PARENT_IDS` = the family account holding Mohammed and Ridhwan (`75d5d6e5-…`).
+  - Admin accounts have no children of their own. Admin "acting as parent" therefore picks a family: the parent endpoints accept `familyId` from admins only.
+- **Test database:** a free second Supabase project, `GuruKool-Test` (`zjncmwmzxwbhswfabsix`, eu-north-1). It was created at no cost and is never production.
+
+**Review fixes accepted:**
+1. Mid-visit check due 15–30 min after start, with a 10-minute window.
+   - The teacher gets an explicit **End visit now** on the check screen. The server still needs a fresh code and an open visit.
+   - Ending before or instead of the check records `mid_check_status = 'not_due'`; after the window it records `'missed'`.
+2. `handshake_standin_links (id, parent_id, standin_name, token_hash, expires_at, revoked_at, created_at)`.
+   - Only SHA-256 of the link token is stored.
+   - `shown_by` comes from `standin_name`.
+   - The public page sends `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`.
+3. `handshake_visits.start_code_id UUID UNIQUE REFERENCES handshake_codes(id)` (likewise `mid_check_code_id`, `end_code_id`). Scan and start are now one request, so a dropped connection cannot burn a code without a result.
+4. `start_location` / `end_location` (jsonb) on `handshake_visits` for in-person visits. Recorded only, never enforced.
+5. Idempotency: claim `(user_id, key)` with `ON CONFLICT DO NOTHING` *before* consuming a code. A concurrent duplicate gets the first response, or a 409 "still processing" until the first one finishes.
