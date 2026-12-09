@@ -394,7 +394,7 @@ export const DataSheetsManager: React.FC<DataSheetsManagerProps> = ({
             <button
               onClick={handleSave}
               disabled={saving}
-              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-blue-400 flex items-center gap-2"
+              className="flex min-h-[44px] items-center gap-2 rounded-xl bg-gk-brand px-4 font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover disabled:opacity-60"
             >
               {saving ? (
                 <>
@@ -402,7 +402,7 @@ export const DataSheetsManager: React.FC<DataSheetsManagerProps> = ({
                   Saving...
                 </>
               ) : (
-                'Save Data Sheet'
+                'Save lesson notes'
               )}
             </button>
           </div>
@@ -433,12 +433,13 @@ export const DataSheetsManager: React.FC<DataSheetsManagerProps> = ({
               </div>
             ) : studentActivities.length === 0 ? (
               <div className="text-center py-12">
-                <p className="text-gray-500 mb-4">
-                  No activities found in student profile.
+                <p className="mb-2 font-semibold text-gk-ink">
+                  No activities to record yet
                 </p>
-                <p className="text-sm text-gray-400">
-                  Activities are set up when creating the student profile.
-                  Ask the parent to add activities for this student.
+                <p className="mx-auto max-w-sm text-sm text-gk-muted">
+                  The parent chooses these on their Home page: the child&apos;s
+                  card, then &ldquo;What tutors record&rdquo;. They will show
+                  here as soon as they are saved.
                 </p>
               </div>
             ) : (

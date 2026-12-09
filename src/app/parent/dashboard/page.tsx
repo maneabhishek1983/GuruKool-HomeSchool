@@ -14,6 +14,7 @@ import { DatabaseService } from '@/services/database.service';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { Link2, Plus, UserPlus } from 'lucide-react';
 import { useTabParam } from '@/lib/useTabParam';
+import { greeting } from '@/components/parent/home/tones';
 import ParentHome from '@/components/parent/home/ParentHome';
 import { supabase } from '@/lib/supabase';
 
@@ -265,6 +266,23 @@ export default function ParentDashboard() {
     loadData();
   };
 
+  // Saves part of a child's profile (e.g. the activities tutors record) the
+  // same way the edit form does: the whole profile, with the changes on top.
+  const handleSaveStudent = async (
+    student: StudentProfile,
+    updates: Partial<StudentProfile>
+  ): Promise<boolean> => {
+    const updated = await DatabaseService.updateStudent(student.id, {
+      ...student,
+      ...updates,
+    });
+    if (!updated) {
+      return false;
+    }
+    setStudents(prev => prev.map(s => (s.id === student.id ? updated : s)));
+    return true;
+  };
+
   const handleEditStudent = (student: StudentProfile) => {
     setSelectedStudent(student);
     setShowCreateStudentModal(true);
@@ -320,9 +338,25 @@ export default function ParentDashboard() {
     <>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
-            {activeTab === 'overview' ? 'Home' : 'Visits'}
-          </h1>
+          {activeTab === 'overview' ? (
+            <div>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+                {greeting()}
+                {user.name ? `, ${user.name.split(' ')[0]}` : ''}
+              </h1>
+              <p className="mt-1 text-sm text-gk-muted">
+                {new Date().toLocaleDateString('en-GB', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </p>
+            </div>
+          ) : (
+            <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+              Visits
+            </h1>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -420,6 +454,7 @@ export default function ParentDashboard() {
               progress={dashboardStats.studentProgress}
               onAddStudent={() => setShowCreateStudentModal(true)}
               onEditStudent={handleEditStudent}
+              onSaveStudent={handleSaveStudent}
               onDeleteStudent={handleDeleteStudent}
               onViewDataSheets={student => {
                 setSelectedStudent(student);

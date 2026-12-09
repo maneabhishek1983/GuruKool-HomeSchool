@@ -8,6 +8,8 @@ import StudentProfileCard from '@/components/parent/StudentProfileCard';
 import FaceRecognitionSetting from '@/components/parent/FaceRecognitionSetting';
 import HomeLocationSetting from '@/components/parent/HomeLocationSetting';
 import { formatDay, formatMinutes, startOfMonth, visitMinutes } from './format';
+import ActivitiesPanel from './ActivitiesPanel';
+import { toneFor, type ChildTone } from './tones';
 
 const STROKE = 1.75;
 
@@ -21,6 +23,10 @@ interface ChildCardProps {
   onDelete: () => void;
   onViewDataSheets: () => void;
   onAssignTeacher: () => void;
+  /** This child's colour; defaults to the first. */
+  tone?: ChildTone;
+  /** Saves the activities tutors record; resolves false on failure. */
+  onSaveActivities?: (updates: Partial<StudentProfile>) => Promise<boolean>;
 }
 
 /**
@@ -37,6 +43,8 @@ export default function ChildCard({
   onDelete,
   onViewDataSheets,
   onAssignTeacher,
+  tone = toneFor(0),
+  onSaveActivities,
 }: ChildCardProps) {
   const [showPlan, setShowPlan] = useState(false);
 
@@ -55,11 +63,15 @@ export default function ChildCard({
   const subjects = (student.selectedSubjects ?? []).map(s => s.name);
 
   return (
-    <article className="flex flex-col rounded-2xl border border-gk-line bg-white">
+    <article
+      className="flex flex-col overflow-hidden rounded-2xl border border-gk-line bg-white"
+      style={{ boxShadow: `inset 0 4px 0 ${tone.edge}` }}
+    >
       <div className="flex items-start gap-4 p-6 pb-4">
         <span
           aria-hidden="true"
-          className="flex h-12 w-12 flex-none items-center justify-center rounded-xl bg-gk-brand-tint font-display text-lg font-bold text-gk-brand"
+          className="flex h-12 w-12 flex-none items-center justify-center rounded-full font-display text-lg font-bold"
+          style={{ background: tone.bg, color: tone.fg }}
         >
           {student.name.charAt(0).toUpperCase()}
         </span>
@@ -146,7 +158,8 @@ export default function ChildCard({
             {subjects.slice(0, 6).map(name => (
               <li
                 key={name}
-                className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-gk-muted"
+                className="rounded-full px-2.5 py-1 text-xs font-medium"
+                style={{ background: tone.bg, color: tone.fg }}
               >
                 {name}
               </li>
@@ -177,6 +190,14 @@ export default function ChildCard({
             Assign tutor
           </button>
         </div>
+
+        {onSaveActivities && (
+          <ActivitiesPanel
+            student={student}
+            tone={tone}
+            onSave={onSaveActivities}
+          />
+        )}
 
         <FaceRecognitionSetting
           studentId={student.id}
