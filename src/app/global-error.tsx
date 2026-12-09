@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
 
 /**
  * Global Error Boundary for Root Layout
- * 
+ *
  * This catches errors that occur in the root layout and provides
  * a fallback UI. It must be a Client Component.
- * 
+ *
  * Note: This only catches errors in production. In development,
  * Next.js shows the error overlay instead.
  */
@@ -56,7 +57,7 @@ export default function GlobalError({
                 marginBottom: '1rem',
               }}
             >
-              ⚠️
+              <AlertTriangle size={64} strokeWidth={1.75} aria-hidden="true" />
             </div>
             <h1
               style={{
@@ -111,10 +112,10 @@ export default function GlobalError({
                   cursor: 'pointer',
                   transition: 'background 0.2s',
                 }}
-                onMouseOver={(e) => {
+                onMouseOver={e => {
                   e.currentTarget.style.background = '#1d4ed8';
                 }}
-                onMouseOut={(e) => {
+                onMouseOut={e => {
                   e.currentTarget.style.background = '#2563eb';
                 }}
               >
@@ -133,10 +134,10 @@ export default function GlobalError({
                   cursor: 'pointer',
                   transition: 'background 0.2s',
                 }}
-                onMouseOver={(e) => {
+                onMouseOver={e => {
                   e.currentTarget.style.background = '#f9fafb';
                 }}
-                onMouseOut={(e) => {
+                onMouseOut={e => {
                   e.currentTarget.style.background = 'white';
                 }}
               >

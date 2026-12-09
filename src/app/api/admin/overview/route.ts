@@ -39,7 +39,7 @@ export const GET = requireAdmin(async () => {
             'id, teacher_name, student_name, session_start, session_end, duration_minutes, verification_method'
           )
           .order('session_start', { ascending: false })
-          .limit(15),
+          .limit(40),
       ]
     );
 

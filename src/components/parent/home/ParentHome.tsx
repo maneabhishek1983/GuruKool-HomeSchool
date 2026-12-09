@@ -7,10 +7,12 @@ import {
   ChevronRight,
   Circle,
   CircleCheck,
+  MessageCircle,
   Plus,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { visitSummaryMessage, whatsappShareUrl } from '@/lib/whatsapp';
 import type { StudentProfile, TeacherProfile } from '@/types';
 import type { TimesheetEntry } from '@/services/timesheet.service';
 import { apiFetch } from '@/lib/api-client';
@@ -383,7 +385,7 @@ function RecentUpdates({
             return (
               <li
                 key={v.id}
-                className="border-b border-slate-100 last:border-0"
+                className="flex items-center border-b border-slate-100 last:border-0"
               >
                 <button
                   type="button"
@@ -434,6 +436,30 @@ function RecentUpdates({
                     aria-hidden="true"
                   />
                 </button>
+                {!live && v.check_out_time && (
+                  <a
+                    href={whatsappShareUrl(
+                      visitSummaryMessage({
+                        tutor,
+                        child: student?.name ?? '',
+                        startedAt: v.check_in_time,
+                        endedAt: v.check_out_time,
+                        minutes: visitMinutes(v),
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Share this visit on WhatsApp (opens WhatsApp)`}
+                    title="Share on WhatsApp"
+                    className="flex h-11 w-11 flex-none items-center justify-center rounded-lg text-gk-subtle hover:bg-gk-sage-tint hover:text-gk-brand"
+                  >
+                    <MessageCircle
+                      size={18}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </a>
+                )}
               </li>
             );
           })}

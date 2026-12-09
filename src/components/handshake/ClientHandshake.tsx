@@ -9,6 +9,8 @@ import {
   ShieldCheck,
   Wifi,
 } from 'lucide-react';
+import { WhatsAppShare } from '@/components/shared/WhatsAppShare';
+import { standInMessage } from '@/lib/whatsapp';
 import { CodeDisplay } from './CodeDisplay';
 import { Switch } from './Switch';
 import {
@@ -290,6 +292,12 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
+          <WhatsAppShare
+            text={standInMessage(created.url, created.name)}
+            label={`Send to ${created.name} on WhatsApp`}
+            size="sm"
+            className="mt-2"
+          />
         </div>
       )}
       {live.length > 0 && (

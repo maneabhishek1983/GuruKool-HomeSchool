@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
+import { Check, CheckCircle2, GraduationCap, XCircle } from 'lucide-react';
 
 function AcceptInvitationContent() {
   const router = useRouter();
@@ -138,7 +139,12 @@ function AcceptInvitationContent() {
           animate={{ opacity: 1, scale: 1 }}
           className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full text-center"
         >
-          <div className="text-6xl mb-4">❌</div>
+          <XCircle
+            size={56}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="mx-auto mb-4 text-error-600"
+          />
           <h1 className="text-2xl font-bold text-neutral-900 mb-2">
             Invalid Invitation
           </h1>
@@ -162,7 +168,12 @@ function AcceptInvitationContent() {
           animate={{ opacity: 1, scale: 1 }}
           className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full text-center"
         >
-          <div className="text-6xl mb-4">✅</div>
+          <CheckCircle2
+            size={56}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="mx-auto mb-4 text-success-600"
+          />
           <h1 className="text-2xl font-bold text-neutral-900 mb-2">
             {existingAccount ? 'Family Added!' : 'Account Created!'}
           </h1>
@@ -186,7 +197,12 @@ function AcceptInvitationContent() {
       >
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="text-5xl mb-4">🎓</div>
+          <GraduationCap
+            size={48}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="mx-auto mb-4 text-primary-600"
+          />
           <h1 className="text-2xl font-bold text-neutral-900 mb-2">
             Welcome to GuruKool!
           </h1>
@@ -238,10 +254,15 @@ function AcceptInvitationContent() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center space-x-2">
                   <div
-                    className={`w-4 h-4 rounded-full ${passwordStrength.hasMinLength ? 'bg-green-500' : 'bg-neutral-300'}`}
+                    className={`flex w-4 h-4 items-center justify-center rounded-full ${passwordStrength.hasMinLength ? 'bg-green-500' : 'bg-neutral-300'}`}
                   >
                     {passwordStrength.hasMinLength && (
-                      <span className="text-white text-xs">✓</span>
+                      <Check
+                        size={12}
+                        strokeWidth={3}
+                        aria-hidden="true"
+                        className="text-white"
+                      />
                     )}
                   </div>
                   <span className="text-xs text-neutral-600">
@@ -250,30 +271,45 @@ function AcceptInvitationContent() {
                 </div>
                 <div className="flex items-center space-x-2">
                   <div
-                    className={`w-4 h-4 rounded-full ${passwordStrength.hasUppercase ? 'bg-green-500' : 'bg-neutral-300'}`}
+                    className={`flex w-4 h-4 items-center justify-center rounded-full ${passwordStrength.hasUppercase ? 'bg-green-500' : 'bg-neutral-300'}`}
                   >
                     {passwordStrength.hasUppercase && (
-                      <span className="text-white text-xs">✓</span>
+                      <Check
+                        size={12}
+                        strokeWidth={3}
+                        aria-hidden="true"
+                        className="text-white"
+                      />
                     )}
                   </div>
                   <span className="text-xs text-neutral-600">Uppercase</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <div
-                    className={`w-4 h-4 rounded-full ${passwordStrength.hasLowercase ? 'bg-green-500' : 'bg-neutral-300'}`}
+                    className={`flex w-4 h-4 items-center justify-center rounded-full ${passwordStrength.hasLowercase ? 'bg-green-500' : 'bg-neutral-300'}`}
                   >
                     {passwordStrength.hasLowercase && (
-                      <span className="text-white text-xs">✓</span>
+                      <Check
+                        size={12}
+                        strokeWidth={3}
+                        aria-hidden="true"
+                        className="text-white"
+                      />
                     )}
                   </div>
                   <span className="text-xs text-neutral-600">Lowercase</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <div
-                    className={`w-4 h-4 rounded-full ${passwordStrength.hasNumber ? 'bg-green-500' : 'bg-neutral-300'}`}
+                    className={`flex w-4 h-4 items-center justify-center rounded-full ${passwordStrength.hasNumber ? 'bg-green-500' : 'bg-neutral-300'}`}
                   >
                     {passwordStrength.hasNumber && (
-                      <span className="text-white text-xs">✓</span>
+                      <Check
+                        size={12}
+                        strokeWidth={3}
+                        aria-hidden="true"
+                        className="text-white"
+                      />
                     )}
                   </div>
                   <span className="text-xs text-neutral-600">Number</span>
