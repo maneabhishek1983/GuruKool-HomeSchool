@@ -1,3 +1,4 @@
+import { CHILD_TONES, greeting, toneFor } from '@/components/parent/home/tones';
 import {
   formatMinutes,
   startOfWeek,
@@ -36,5 +37,17 @@ describe('parent home formatting', () => {
         now
       )
     ).toBe(90);
+  });
+});
+
+describe('child tones and greeting', () => {
+  it('gives neighbouring children different colours and wraps round', () => {
+    expect(toneFor(0)).not.toEqual(toneFor(1));
+    expect(toneFor(CHILD_TONES.length)).toEqual(toneFor(0));
+  });
+  it('greets by time of day', () => {
+    expect(greeting(new Date(2026, 0, 1, 8))).toBe('Good morning');
+    expect(greeting(new Date(2026, 0, 1, 13))).toBe('Good afternoon');
+    expect(greeting(new Date(2026, 0, 1, 21))).toBe('Good evening');
   });
 });

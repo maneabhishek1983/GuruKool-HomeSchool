@@ -12,6 +12,7 @@ import {
   startOfWeek,
   visitMinutes,
 } from './format';
+import { toneFor } from './tones';
 
 interface ParentHomeProps {
   students: StudentProfile[];
@@ -70,6 +71,96 @@ function PresenceRing({ minutes }: { minutes: number }) {
         {String(Math.floor(minutes % 60)).padStart(2, '0')}
       </span>
     </div>
+  );
+}
+
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/**
+ * Monday to Sunday, with a dot in each child's colour for every day a tutor
+ * visited them. Today is ringed.
+ */
+function WeekStrip({
+  weekStart,
+  now,
+  visits,
+  students,
+}: {
+  weekStart: number;
+  now: number;
+  visits: TimesheetEntry[];
+  students: StudentProfile[];
+}) {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const today = Math.floor((now - weekStart) / dayMs);
+  const days = DAY_LETTERS.map((letter, i) => {
+    const from = new Date(weekStart);
+    from.setDate(from.getDate() + i);
+    const to = new Date(from);
+    to.setDate(to.getDate() + 1);
+    const kids = students
+      .map((student, index) => ({ student, index }))
+      .filter(({ student }) =>
+        visits.some(v => {
+          const t = new Date(v.check_in_time).getTime();
+          return (
+            v.student_id === student.id &&
+            t >= from.getTime() &&
+            t < to.getTime()
+          );
+        })
+      );
+    return { letter, date: from, kids };
+  });
+
+  return (
+    <ol
+      className="mt-5 grid grid-cols-7 gap-1"
+      aria-label="Visits by day this week"
+    >
+      {days.map((d, i) => {
+        const label = d.date.toLocaleDateString('en-GB', {
+          weekday: 'long',
+        });
+        const names = d.kids.map(k => k.student.name.split(' ')[0]);
+        return (
+          <li
+            key={i}
+            className="flex flex-col items-center gap-1.5"
+            aria-label={
+              names.length
+                ? `${label}: visit for ${names.join(' and ')}`
+                : `${label}: no visit`
+            }
+          >
+            <span
+              className={`text-xs font-semibold ${i === today ? 'text-gk-ink' : 'text-gk-subtle'}`}
+              aria-hidden="true"
+            >
+              {d.letter}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`flex h-8 w-8 items-center justify-center gap-0.5 rounded-full ${
+                i === today
+                  ? 'ring-2 ring-gk-ink ring-offset-1'
+                  : i > today
+                    ? 'bg-transparent'
+                    : 'bg-slate-50'
+              }`}
+            >
+              {d.kids.slice(0, 3).map(k => (
+                <span
+                  key={k.student.id}
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: toneFor(k.index).edge }}
+                />
+              ))}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -177,6 +268,12 @@ export default function ParentHome({
           <p className="tabular mt-1 text-sm text-gk-muted">
             {thisWeek.length} {thisWeek.length === 1 ? 'visit' : 'visits'}
           </p>
+          <WeekStrip
+            weekStart={weekStart}
+            now={now}
+            visits={thisWeek}
+            students={students}
+          />
           <Link
             href="/parent/dashboard?tab=sessions"
             className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-gk-brand underline-offset-4 hover:underline"

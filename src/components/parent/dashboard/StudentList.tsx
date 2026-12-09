@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { StudentProfile, TeacherProfile } from '@/types';
 import type { TimesheetEntry } from '@/services/timesheet.service';
 import ChildCard from '@/components/parent/home/ChildCard';
+import { toneFor } from '@/components/parent/home/tones';
 
 interface StudentListProps {
   students: StudentProfile[];
@@ -17,6 +18,11 @@ interface StudentListProps {
   onDeleteStudent: (studentId: string) => void;
   onViewDataSheets: (student: StudentProfile) => void;
   onAssignTeacher: (student: StudentProfile) => void;
+  /** Saves changes to one child; resolves false on failure. */
+  onSaveStudent?: (
+    student: StudentProfile,
+    updates: Partial<StudentProfile>
+  ) => Promise<boolean>;
 }
 
 export default function StudentList({
@@ -29,6 +35,7 @@ export default function StudentList({
   onDeleteStudent,
   onViewDataSheets,
   onAssignTeacher,
+  onSaveStudent,
 }: StudentListProps) {
   return (
     <section className="mb-10" aria-labelledby="children-heading">
@@ -59,7 +66,7 @@ export default function StudentList({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {students.map(student => {
+          {students.map((student, index) => {
             const childProgress = progress.find(
               p => p.studentId === student.id
             )?.progress;
@@ -76,6 +83,13 @@ export default function StudentList({
                 onDelete={() => onDeleteStudent(student.id)}
                 onViewDataSheets={() => onViewDataSheets(student)}
                 onAssignTeacher={() => onAssignTeacher(student)}
+                tone={toneFor(index)}
+                {...(onSaveStudent
+                  ? {
+                      onSaveActivities: (updates: Partial<StudentProfile>) =>
+                        onSaveStudent(student, updates),
+                    }
+                  : {})}
               />
             );
           })}
