@@ -65,6 +65,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
     {
@@ -75,6 +76,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
     {
@@ -85,6 +87,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
     {
@@ -95,6 +98,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
     {
@@ -105,6 +109,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
     {
@@ -115,6 +120,7 @@ export default defineConfig({
         /auth\.setup\.ts/,
         /api-contract\.spec\.ts/,
         /face-api(?:-extended)?\.spec\.ts/,
+        /handshake\//, // own config: e2e/handshake/handshake.config.ts
       ],
     },
 

@@ -243,7 +243,7 @@ export function WorkerHandshake({ onChange }: { onChange?: () => void }) {
           className="rounded-2xl border border-gk-hairline bg-white p-5 shadow-gk-card"
           onSubmit={e => {
             e.preventDefault();
-            if (/^\d{6}$/.test(digits)) submit({ code: digits });
+            if (/^\d{6}$/.test(digits)) {submit({ code: digits });}
           }}
         >
           <label

@@ -24,7 +24,7 @@ export default function StandinPage() {
   }, []);
 
   const fetchCode = useCallback(async () => {
-    if (!token) return;
+    if (!token) {return;}
     const res = await fetch('/api/handshake/standin/code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,7 +43,7 @@ export default function StandinPage() {
   }, [token, online]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) {return;}
     fetchCode();
     const t = setInterval(fetchCode, ROTATE_MS);
     return () => clearInterval(t);

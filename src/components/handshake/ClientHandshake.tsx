@@ -191,7 +191,7 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
     const res = await call<{ links: typeof links }>(
       `/api/handshake/standin${qs}`
     );
-    if (res.ok) setLinks(res.data.links ?? []);
+    if (res.ok) {setLinks(res.data.links ?? []);}
   }, [qs]);
   useEffect(() => {
     load();
@@ -235,7 +235,7 @@ function StandinLinks({ familyId }: { familyId?: string | undefined }) {
         className="mt-3 flex gap-2"
         onSubmit={e => {
           e.preventDefault();
-          if (name.trim()) create();
+          if (name.trim()) {create();}
         }}
       >
         <label className="sr-only" htmlFor="standin-name">
@@ -337,7 +337,7 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
       setEligible(res.ok && res.data.eligible);
       const fams = res.data.families ?? [];
       setFamilies(fams);
-      if (isAdmin && fams[0]) setFamilyId(fams[0].id);
+      if (isAdmin && fams[0]) {setFamilyId(fams[0].id);}
     });
   }, [isAdmin]);
 
@@ -363,26 +363,26 @@ export function ClientHandshake({ isAdmin }: { isAdmin: boolean }) {
     const res = await call<{ visits: VisitView[] }>(
       `/api/handshake/visits${familyId ? `?familyId=${encodeURIComponent(familyId)}` : ''}`
     );
-    if (!res.ok) return;
+    if (!res.ok) {return;}
     const list = res.data.visits ?? [];
     setVisits(list);
     // A scan changed something: show a fresh code straight away.
     const sig = list
       .map(v => `${v.id}:${v.midCheck.status}:${v.endedAt ?? ''}`)
       .join('|');
-    if (lastSeen.current && sig !== lastSeen.current) fetchCode();
+    if (lastSeen.current && sig !== lastSeen.current) {fetchCode();}
     lastSeen.current = sig;
   }, [familyId, fetchCode]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {return;}
     fetchCode();
     const t = setInterval(fetchCode, ROTATE_MS);
     return () => clearInterval(t);
   }, [ready, fetchCode]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {return;}
     loadVisits();
     const t = setInterval(loadVisits, 5000);
     return () => clearInterval(t);

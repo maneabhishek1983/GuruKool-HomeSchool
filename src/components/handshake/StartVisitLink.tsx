@@ -9,12 +9,12 @@ import { call, HANDSHAKE_ON } from './api';
 export function StartVisitLink() {
   const [show, setShow] = useState(false);
   useEffect(() => {
-    if (!HANDSHAKE_ON) return;
+    if (!HANDSHAKE_ON) {return;}
     call<{ eligible: boolean }>('/api/handshake/code').then(res =>
       setShow(res.ok && res.data.eligible)
     );
   }, []);
-  if (!show) return null;
+  if (!show) {return null;}
   return (
     <Link
       href="/handshake/client"
