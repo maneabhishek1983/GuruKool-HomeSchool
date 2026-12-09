@@ -539,7 +539,7 @@ export async function handleScan(
     const familyStudents = students.filter(
       s => s.parent_id === code!.parent_id
     );
-    let student = input.studentId
+    const student = input.studentId
       ? familyStudents.find(s => s.id === input.studentId)
       : familyStudents.length === 1
         ? familyStudents[0]

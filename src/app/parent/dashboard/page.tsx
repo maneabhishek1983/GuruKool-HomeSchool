@@ -20,6 +20,7 @@ import ParentHome from '@/components/parent/home/ParentHome';
 import { supabase } from '@/lib/supabase';
 
 // Dashboard Components
+import { StartVisitLink } from '@/components/handshake/StartVisitLink';
 import {
   StudentList,
   TeacherList,
@@ -360,6 +361,7 @@ export default function ParentDashboard() {
             </h1>
           )}
           <div className="flex flex-wrap gap-2">
+            <StartVisitLink />
             <button
               type="button"
               onClick={() => setShowCreateTeacherModal(true)}

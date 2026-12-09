@@ -110,7 +110,6 @@ jest.mock('@/lib/teacher-context', () => ({
   ) => teachers.find(t => student.assigned_teachers.includes(t.id)) ?? null,
 }));
 
-/* eslint-disable @typescript-eslint/no-var-requires */
 const codeRoute = require('../code/route');
 const scanRoute = require('../scan/route');
 const visitsRoute = require('../visits/route');
@@ -118,7 +117,6 @@ const responseRoute = require('../response/route');
 const activeRoute = require('../active/route');
 const standinRoute = require('../standin/route');
 const standinCodeRoute = require('../standin/code/route');
-/* eslint-enable @typescript-eslint/no-var-requires */
 
 function req(url: string, method = 'GET', body?: unknown) {
   return new NextRequest(`http://localhost${url}`, {

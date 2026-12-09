@@ -122,6 +122,15 @@ const nextConfig = {
         source: '/(.*)',
         headers: securityHeaders,
       },
+      // Handshake stand-in page (pilot): never indexed, never leaks a referrer.
+      {
+        source: '/handshake/standin',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
     ];
   },
 };
