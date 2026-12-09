@@ -35,7 +35,7 @@ interface DashboardStatsData {
   }[];
 }
 
-const PARENT_TABS = ['overview', 'sessions'] as const;
+const PARENT_TABS = ['overview', 'sessions', 'tutors'] as const;
 
 export default function ParentDashboard() {
   const { user } = useAuthContext();
@@ -354,7 +354,7 @@ export default function ParentDashboard() {
             </div>
           ) : (
             <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
-              Visits
+              {activeTab === 'tutors' ? 'Tutors' : 'Visits'}
             </h1>
           )}
           <div className="flex flex-wrap gap-2">
@@ -465,15 +465,14 @@ export default function ParentDashboard() {
                 setShowAssignmentModal(true);
               }}
             />
-
-            {/* Teachers Section */}
-            <TeacherList
-              teachers={teachers}
-              onAddTeacher={() => setShowCreateTeacherModal(true)}
-              onViewQRCodes={handleViewTeacherQRCodes}
-              onDeleteTeacher={handleDeleteTeacher}
-            />
           </>
+        ) : activeTab === 'tutors' ? (
+          <TeacherList
+            teachers={teachers}
+            onAddTeacher={() => setShowCreateTeacherModal(true)}
+            onViewQRCodes={handleViewTeacherQRCodes}
+            onDeleteTeacher={handleDeleteTeacher}
+          />
         ) : (
           /* Sessions Section */
           <SessionsList

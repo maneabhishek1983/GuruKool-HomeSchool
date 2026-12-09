@@ -13,6 +13,19 @@ body {
 }
 
 /* Hours, dates, money and percentages line up in columns. */
+/* Signed-in canvas: warm alabaster with two very faint brand washes. */
+.gk-canvas-wash {
+  background-color: #f7f6f2;
+  background-image:
+    radial-gradient(
+      circle at 85% 0%,
+      rgba(229, 169, 59, 0.06),
+      transparent 40%
+    ),
+    radial-gradient(circle at 15% 0%, rgba(31, 75, 59, 0.05), transparent 45%);
+  background-attachment: fixed;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -164,7 +177,9 @@ textarea:focus:not(:focus-visible),
 
 /* Netflix-style hover effects */
 .netflix-hover-lift {
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 .netflix-hover-lift:hover {
@@ -174,8 +189,13 @@ textarea:focus:not(:focus-visible),
 
 /* Netflix-style loading animation */
 @keyframes netflix-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 .netflix-pulse {
@@ -184,8 +204,12 @@ textarea:focus:not(:focus-visible),
 
 /* Netflix-style shimmer effect */
 @keyframes netflix-shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .netflix-shimmer {
@@ -200,13 +224,20 @@ textarea:focus:not(:focus-visible),
   right: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.1),
+    transparent
+  );
   animation: netflix-shimmer 2s infinite;
 }
 
 /* Amazon theme styles */
 .amazon-hover-lift {
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 .amazon-hover-lift:hover {
@@ -242,6 +273,11 @@ textarea:focus:not(:focus-visible),
 }
 
 @keyframes kids-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.05); }
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
 }
