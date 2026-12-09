@@ -5,7 +5,11 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CreateStudentForm from '@/components/parent/CreateStudentForm';
 import { DataSheetsViewer } from '@/components/parent/DataSheetsViewer';
-import TeacherCreationForm from '@/components/parent/TeacherCreationForm';
+import {
+  AddTutorDialog,
+  type CreateTutorResult,
+  type NewTutor,
+} from '@/components/parent/AddTutorDialog';
 import TeacherQRCodes from '@/components/parent/TeacherQRCodes';
 import StudentTeacherAssignment from '@/components/parent/StudentTeacherAssignment';
 import { StudentProfile, TeacherProfile } from '@/types';
@@ -192,32 +196,55 @@ export default function ParentDashboard() {
     }
   };
 
-  const handleCreateTeacher = async (formData: any) => {
+  const handleCreateTeacher = async (
+    tutor: NewTutor
+  ): Promise<CreateTutorResult> => {
     if (!user?.id) {
-      return;
+      return { ok: false, error: 'You are signed out. Sign in and try again.' };
     }
-
-    try {
-      const teacherData = {
-        ...formData,
-        experience_years: parseInt(formData.experience) || 0,
-        hourlyRate: formData.hourlyRate || '0',
+    if (teachers.some(t => (t.email ?? '').toLowerCase() === tutor.email)) {
+      return {
+        ok: false,
+        error: 'You have already added a tutor with this email.',
       };
-
+    }
+    try {
       const newTeacher = await DatabaseService.createTeacher(
-        teacherData,
+        {
+          name: tutor.name,
+          email: tutor.email,
+          phone: tutor.phone || null,
+          subjects: tutor.subjects,
+          hourlyRate: tutor.hourlyRate || '0',
+          experience_years: 0,
+          qualifications: [],
+          rates: [],
+        },
         user.id
       );
-
-      if (newTeacher) {
-        setTeachers(prev => [newTeacher, ...prev]);
-        setShowCreateTeacherModal(false);
-      } else {
-        setError('Failed to create teacher. Please try again.');
+      if (!newTeacher) {
+        return {
+          ok: false,
+          error:
+            'The tutor could not be saved. Check your connection and try again.',
+        };
       }
+      setTeachers(prev => [newTeacher, ...prev]);
+      return {
+        ok: true,
+        teacher: {
+          id: newTeacher.id,
+          name: newTeacher.name,
+          hasAccount: Boolean(newTeacher.userId),
+        },
+      };
     } catch (err) {
       console.error('Error creating teacher:', err);
-      setError('Failed to create teacher. Please try again.');
+      return {
+        ok: false,
+        error:
+          'The tutor could not be saved. Check your connection and try again.',
+      };
     }
   };
 
@@ -534,44 +561,10 @@ export default function ParentDashboard() {
         )}
 
         {showCreateTeacherModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
-            >
-              <div className="p-6">
-                <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-2xl font-bold bg-gradient-to-r from-violet-600 to-purple-600 bg-clip-text text-transparent">
-                    Create Teacher Profile
-                  </h2>
-                  <button
-                    onClick={() => setShowCreateTeacherModal(false)}
-                    className="text-slate-400 hover:text-slate-600 transition-colors"
-                  >
-                    <svg
-                      className="w-6 h-6"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
-                </div>
-                <TeacherCreationForm
-                  onSubmit={handleCreateTeacher}
-                  onCancel={() => setShowCreateTeacherModal(false)}
-                />
-              </div>
-            </motion.div>
-          </div>
+          <AddTutorDialog
+            onCreate={handleCreateTeacher}
+            onClose={() => setShowCreateTeacherModal(false)}
+          />
         )}
 
         {showDataSheetsModal && selectedStudent && (
