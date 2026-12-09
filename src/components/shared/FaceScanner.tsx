@@ -12,6 +12,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Check, RefreshCw } from 'lucide-react';
 import { useFaceRecognition } from '@/hooks/useFaceRecognition';
 import type { FaceDetectionResult } from '@/types';
 import {
@@ -132,7 +133,47 @@ export function FaceScanner({
   /** False until the first picture has been checked for a face. */
   const [firstFrameDone, setFirstFrameDone] = useState(false);
   const firstFrameDoneRef = useRef(false);
-  const [, setLivenessState] = useState(!livenessRequired);
+  const [livenessDone, setLivenessState] = useState(!livenessRequired);
+
+  /**
+   * Where the face box should be (from the last detection) and where it is
+   * drawn now. A separate animation loop glides the drawn box towards the
+   * target at screen rate, so it follows the face smoothly instead of
+   * jumping each time a detection lands (a few times a second).
+   */
+  const targetBoxRef = useRef<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    color: string;
+  } | null>(null);
+  const drawnBoxRef = useRef<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    color: string;
+    alpha: number;
+  } | null>(null);
+
+  /**
+   * Status text that holds still: a new message replaces the shown one only
+   * after it has been up for 700 ms, so hints do not flicker frame to frame.
+   */
+  const shownStatusRef = useRef({ text: 'Initializing...', at: 0 });
+  const showStatus = useCallback((text: string, force = false) => {
+    const now = Date.now();
+    const shown = shownStatusRef.current;
+    if (text === shown.text) {
+      return;
+    }
+    if (!force && now - shown.at < 700) {
+      return;
+    }
+    shownStatusRef.current = { text, at: now };
+    setStatusMessage(text);
+  }, []);
 
   // The detection loop reads these through refs, so it always sees the
   // latest values. (It used to capture them in a closure: an in-flight frame
@@ -252,7 +293,7 @@ export function FaceScanner({
       setVideoAspect(`${video.videoWidth} / ${video.videoHeight}`);
     }
     setCameraReady(true);
-    setStatusMessage('Camera ready');
+    showStatus('Camera ready', true);
   }, []);
 
   // Start camera (with re-entrancy guard to prevent concurrent getUserMedia calls)
@@ -262,7 +303,7 @@ export function FaceScanner({
     }
     cameraStartingRef.current = true;
     try {
-      setStatusMessage('Requesting camera access...');
+      showStatus('Opening the camera…', true);
 
       // Check for secure context (HTTPS) - required on mobile browsers
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -503,26 +544,25 @@ export function FaceScanner({
             canvas.height = vh;
             canvasDimsRef.current = { w: vw, h: vh };
           }
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-
           if (detection) {
             const { boundingBox, qualityScore } = detection;
             const quality = assessQuality(qualityScore, detection);
 
-            // Draw face box
-            ctx.strokeStyle =
-              quality.level === 'excellent' || quality.level === 'good'
-                ? '#22c55e'
-                : quality.level === 'fair'
-                  ? '#eab308'
-                  : '#ef4444';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(
-              boundingBox.x,
-              boundingBox.y,
-              boundingBox.width,
-              boundingBox.height
-            );
+            // Where the face box should glide to (drawn by the animation
+            // loop): white while the picture is not good enough, marigold
+            // while waiting for the blink, green when ready.
+            targetBoxRef.current = {
+              x: boundingBox.x,
+              y: boundingBox.y,
+              w: boundingBox.width,
+              h: boundingBox.height,
+              color:
+                qualityScore < minQualityRef.current
+                  ? '#FFFFFF'
+                  : livenessRequired && !livenessRef.current
+                    ? '#E8A317'
+                    : '#22C55E',
+            };
 
             // Liveness: feed eye landmarks to the blink detector.
             if (livenessRequired && detection.landmarks) {
@@ -592,13 +632,13 @@ export function FaceScanner({
 
             // Update status — distance first, then liveness, then quality.
             if (distanceHint) {
-              setStatusMessage(distanceHint);
+              showStatus(distanceHint);
             } else if (livenessRequired && !livenessRef.current) {
-              setStatusMessage(
-                'Blink slowly, or turn your head a little and back'
-              );
+              showStatus('Blink slowly, or turn your head a little and back');
+            } else if (qualityScore >= minQualityRef.current) {
+              showStatus('Keep still…');
             } else {
-              setStatusMessage(quality.message);
+              showStatus(quality.message);
             }
 
             // Callback only when quality is sufficient AND liveness was satisfied.
@@ -613,9 +653,10 @@ export function FaceScanner({
               onFaceDetectedRef.current(detection);
             }
           } else {
+            targetBoxRef.current = null;
             // A face very close to the lens (head or chin cut off) is the
             // usual reason no face is found while one is plainly on screen.
-            setStatusMessage(
+            showStatus(
               missedFramesRef.current < 10
                 ? 'Looking for a face…'
                 : 'Can’t find a face – hold the phone further away so the whole head fits in the oval'
@@ -711,7 +752,7 @@ export function FaceScanner({
       // when the screen opened (model loading and camera start-up).
       statsRef.current.since = Date.now();
       if (!firstFrameDoneRef.current) {
-        setStatusMessage('Starting face detection…');
+        showStatus('Starting face detection…', true);
       }
       runDetection();
     }
@@ -723,6 +764,87 @@ export function FaceScanner({
       }
     };
   }, [cameraReady, isReady, enabled, runDetection]);
+
+  // Draw the face box at screen rate, gliding towards the latest detection
+  // and fading in and out, as rounded corner marks rather than a rectangle.
+  useEffect(() => {
+    if (!cameraReady) {
+      return;
+    }
+    let frame = 0;
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const follow = reduceMotion ? 1 : 0.3;
+
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx || !canvas.width) {
+        return;
+      }
+      const target = targetBoxRef.current;
+      let box = drawnBoxRef.current;
+      if (target) {
+        if (!box) {
+          box = { ...target, alpha: reduceMotion ? 1 : 0 };
+        } else {
+          box.x += (target.x - box.x) * follow;
+          box.y += (target.y - box.y) * follow;
+          box.w += (target.w - box.w) * follow;
+          box.h += (target.h - box.h) * follow;
+          box.color = target.color;
+          box.alpha = Math.min(1, box.alpha + 0.15);
+        }
+      } else if (box) {
+        box.alpha -= 0.12;
+        if (box.alpha <= 0) {
+          box = null;
+        }
+      }
+      drawnBoxRef.current = box;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!box) {
+        return;
+      }
+      // A little room around the face, then a corner mark at each corner.
+      const pad = box.w * 0.08;
+      const x = box.x - pad;
+      const y = box.y - pad * 1.4;
+      const w = box.w + pad * 2;
+      const h = box.h + pad * 2.4;
+      const len = Math.min(w, h) * 0.24;
+      const r = Math.min(w, h) * 0.08;
+      ctx.globalAlpha = Math.max(0, box.alpha);
+      ctx.strokeStyle = box.color;
+      ctx.lineWidth = Math.max(3, w * 0.022);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      // top left
+      ctx.moveTo(x, y + len);
+      ctx.arcTo(x, y, x + len, y, r);
+      ctx.lineTo(x + len, y);
+      // top right
+      ctx.moveTo(x + w - len, y);
+      ctx.arcTo(x + w, y, x + w, y + len, r);
+      ctx.lineTo(x + w, y + len);
+      // bottom right
+      ctx.moveTo(x + w, y + h - len);
+      ctx.arcTo(x + w, y + h, x + w - len, y + h, r);
+      ctx.lineTo(x + w - len, y + h);
+      // bottom left
+      ctx.moveTo(x + len, y + h);
+      ctx.arcTo(x, y + h, x, y + h - len, r);
+      ctx.lineTo(x, y + h - len);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [cameraReady]);
 
   // Handle page visibility changes (iOS PWA background/foreground).
   // iOS Safari kills the MediaStream when the PWA is backgrounded.
@@ -765,49 +887,54 @@ export function FaceScanner({
     currentDetection?.qualityScore ?? 0,
     currentDetection
   );
-  // "Poor" is only shown for a face that was found and is poor. Before the
-  // first check, or while no face is in view, say so plainly instead.
-  const qualityLabel = !firstFrameDone
-    ? 'Starting…'
-    : !currentDetection
-      ? 'No face yet'
-      : quality.level.charAt(0).toUpperCase() + quality.level.slice(1);
-  const qualityMessage = !firstFrameDone
-    ? 'Getting the face detector ready – this takes a moment the first time.'
-    : quality.message;
+  const faceOk =
+    !!currentDetection &&
+    (currentDetection.qualityScore ?? 0) >= minQualityScore;
+
+  /** The guide oval and status dot follow the step the person is on. */
+  const guide: 'search' | 'blink' | 'ready' = !faceOk
+    ? 'search'
+    : livenessRequired && !livenessDone
+      ? 'blink'
+      : 'ready';
+  const guideClass =
+    guide === 'ready'
+      ? 'border-[#22C55E] border-solid'
+      : guide === 'blink'
+        ? 'border-[#E8A317] border-solid'
+        : 'border-white/70 border-dashed';
+  const dotClass =
+    guide === 'ready'
+      ? 'bg-[#22C55E]'
+      : guide === 'blink'
+        ? 'bg-[#E8A317]'
+        : 'bg-white/80';
+
+  const steps = [
+    { label: 'Face in the oval', done: faceOk },
+    ...(livenessRequired
+      ? [{ label: 'Blink slowly', done: livenessDone && faceOk }]
+      : []),
+    { label: 'Keep still', done: false },
+  ];
+  const current = steps.findIndex(step => !step.done);
 
   const mirrorStyle =
     facing === 'user' ? { transform: 'scaleX(-1)' } : undefined;
 
   return (
-    <div className="relative w-full max-w-lg mx-auto">
-      {/* Loading State */}
-      <AnimatePresence>
-        {isLoading && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-neutral-900/80 flex flex-col items-center justify-center z-20 rounded-xl"
-          >
-            <div className="text-white text-center">
-              <div className="w-12 h-12 border-4 border-primary-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-              <p className="font-medium">Loading face detection...</p>
-              <p className="text-sm text-neutral-400 mt-1">
-                {Math.round(loadProgress)}%
-              </p>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
+    <div className="relative mx-auto w-full max-w-lg">
       {/* Error State */}
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4">
-          <p className="text-red-700 text-sm">{error}</p>
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-red-200 bg-gk-err-bg p-4"
+        >
+          <p className="text-sm text-gk-err-fg">{error}</p>
           <button
+            type="button"
             onClick={loadModels}
-            className="mt-2 text-sm text-red-600 underline"
+            className="mt-2 min-h-[44px] text-sm font-semibold text-gk-err-fg underline underline-offset-4"
           >
             Try again
           </button>
@@ -818,7 +945,7 @@ export function FaceScanner({
       {/* The front camera is shown mirrored, like a mirror; the back camera
           is shown as it is. */}
       <div
-        className="relative mx-auto aspect-[4/3] max-h-[60vh] max-w-full bg-neutral-900 rounded-xl overflow-hidden"
+        className="relative mx-auto aspect-[4/3] max-h-[60vh] max-w-full overflow-hidden rounded-2xl bg-[#0F172A]"
         style={videoAspect ? { aspectRatio: videoAspect } : undefined}
       >
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
@@ -827,123 +954,132 @@ export function FaceScanner({
           autoPlay
           playsInline
           muted
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover"
           style={mirrorStyle}
         />
         {/* Same mirroring and cropping as the video, so the box sits on the face. */}
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover"
           style={mirrorStyle}
         />
+
+        {/* Loading: models, then camera */}
+        <AnimatePresence>
+          {(isLoading || !cameraReady) && !error && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0F172A]/85 text-white"
+            >
+              <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-white/25 border-t-white" />
+              <p className="font-medium">
+                {isLoading ? 'Getting face check ready' : 'Opening the camera'}
+              </p>
+              {isLoading && (
+                <p className="tabular mt-1 text-sm text-white/70">
+                  {Math.round(loadProgress)}%
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {hasTwoCameras && (
           <button
             type="button"
             onClick={switchCamera}
             disabled={!cameraReady}
-            className="absolute right-3 top-3 z-10 rounded-full bg-black/60 px-3 py-2 text-sm font-medium text-white backdrop-blur disabled:opacity-50"
+            className="absolute right-3 top-3 z-10 flex min-h-[44px] items-center gap-2 rounded-full bg-black/55 px-3.5 text-sm font-semibold text-white backdrop-blur transition-colors duration-150 hover:bg-black/70 disabled:opacity-50"
             aria-label={
               facing === 'user'
                 ? 'Switch to the back camera'
                 : 'Switch to the front camera'
             }
           >
-            🔄 {facing === 'user' ? 'Back camera' : 'Front camera'}
+            <RefreshCw size={16} strokeWidth={2} aria-hidden="true" />
+            {facing === 'user' ? 'Back camera' : 'Front camera'}
           </button>
         )}
 
-        {/* Scan Guide Overlay */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute inset-0 flex items-center justify-center">
-            {/* Sized so a head inside it is far enough from the lens for
-                the face detector (it misses faces that fill the frame). */}
-            <div className="h-[58%] w-[46%] border-2 border-dashed border-white/50 rounded-full" />
-          </div>
-        </div>
-
-        {/* Status Bar */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div
-                className={`w-3 h-3 rounded-full ${
-                  quality.level === 'excellent'
-                    ? 'bg-green-500'
-                    : quality.level === 'good'
-                      ? 'bg-green-400'
-                      : quality.level === 'fair'
-                        ? 'bg-yellow-500'
-                        : 'bg-red-500'
-                } ${currentDetection ? 'animate-pulse' : ''}`}
-              />
-              <span className="text-white text-sm">{statusMessage}</span>
-            </div>
-            {currentDetection && (
-              <span className="text-white/80 text-xs">
-                {Math.round((currentDetection.qualityScore ?? 0) * 100)}%
-                quality
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Mode Badge */}
-        <div className="absolute top-4 left-4">
-          <span
-            className={`px-3 py-1 rounded-full text-xs font-medium ${
-              mode === 'enroll'
-                ? 'bg-blue-500 text-white'
-                : 'bg-purple-500 text-white'
-            }`}
-          >
-            {mode === 'enroll' ? 'Enrollment' : 'Verification'}
-          </span>
-        </div>
-      </div>
-
-      {/* Quality Indicator */}
-      <div className="mt-4 p-4 bg-neutral-50 rounded-xl">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-neutral-700">
-            Face Quality
-          </span>
-          <span
-            className={`text-sm font-medium ${
-              !currentDetection
-                ? 'text-neutral-500'
-                : quality.level === 'excellent'
-                  ? 'text-green-600'
-                  : quality.level === 'good'
-                    ? 'text-green-500'
-                    : quality.level === 'fair'
-                      ? 'text-yellow-600'
-                      : 'text-red-600'
-            }`}
-          >
-            {qualityLabel}
-          </span>
-        </div>
-        <div className="h-2 bg-neutral-200 rounded-full overflow-hidden">
-          <motion.div
-            className={`h-full ${
-              quality.level === 'excellent'
-                ? 'bg-green-500'
-                : quality.level === 'good'
-                  ? 'bg-green-400'
-                  : quality.level === 'fair'
-                    ? 'bg-yellow-500'
-                    : 'bg-red-500'
-            }`}
-            initial={{ width: 0 }}
-            animate={{
-              width: `${(currentDetection?.qualityScore ?? 0) * 100}%`,
-            }}
-            transition={{ duration: 0.3 }}
+        {/* Scan guide: dashed while looking, marigold while waiting for the
+            blink, green when ready. Sized so a head inside it is far enough
+            from the lens for the detector (it misses faces that fill the
+            frame). */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div
+            className={`h-[58%] w-[46%] rounded-full border-[3px] transition-colors duration-300 ${guideClass}`}
           />
         </div>
-        <p className="text-xs text-neutral-500 mt-2">{qualityMessage}</p>
+
+        {/* Status: one steady line */}
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+          <p
+            role="status"
+            aria-live="polite"
+            className="flex max-w-full items-center gap-2 rounded-full bg-black/65 px-4 py-2 text-center text-[15px] font-medium leading-snug text-white backdrop-blur"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 flex-none rounded-full transition-colors duration-300 ${dotClass}`}
+            />
+            {!firstFrameDone && cameraReady && isReady
+              ? 'Starting face detection…'
+              : statusMessage}
+          </p>
+        </div>
       </div>
+
+      {/* Steps */}
+      <ol
+        className="mt-4 flex items-start justify-between gap-2"
+        aria-label="Face check steps"
+      >
+        {steps.map((step, i) => {
+          const isCurrent = i === current;
+          return (
+            <li
+              key={step.label}
+              aria-current={isCurrent ? 'step' : undefined}
+              className="flex flex-1 flex-col items-center gap-1.5 text-center"
+            >
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-300 ${
+                  step.done
+                    ? 'bg-gk-brand text-white'
+                    : isCurrent
+                      ? 'bg-[#E8A317] text-gk-ink'
+                      : 'border-2 border-gk-line-strong text-gk-subtle'
+                }`}
+              >
+                {step.done ? (
+                  <Check size={16} strokeWidth={3} aria-hidden="true" />
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span
+                className={`text-sm ${
+                  step.done
+                    ? 'text-gk-brand'
+                    : isCurrent
+                      ? 'font-semibold text-gk-ink'
+                      : 'text-gk-subtle'
+                }`}
+              >
+                {step.label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {firstFrameDone && currentDetection && !faceOk && (
+        <p className="mt-2 text-center text-sm text-gk-muted">
+          {quality.message}
+        </p>
+      )}
 
       {/* Debug Info */}
       {showDebug && currentDetection && (
