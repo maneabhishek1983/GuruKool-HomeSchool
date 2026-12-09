@@ -15,6 +15,7 @@ import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { Plus, UserPlus } from 'lucide-react';
 import { useTabParam } from '@/lib/useTabParam';
 import { greeting } from '@/components/parent/home/tones';
+import { termLabel } from '@/components/parent/home/format';
 import ParentHome from '@/components/parent/home/ParentHome';
 import { supabase } from '@/lib/supabase';
 
@@ -336,24 +337,25 @@ export default function ParentDashboard() {
 
   return (
     <>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           {activeTab === 'overview' ? (
             <div>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+              <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-gk-ink">
                 {greeting()}
                 {user.name ? `, ${user.name.split(' ')[0]}` : ''}
               </h1>
-              <p className="mt-1 text-sm text-gk-muted">
+              <p className="tabular mt-1 text-sm text-gk-muted">
                 {new Date().toLocaleDateString('en-GB', {
                   weekday: 'long',
                   day: 'numeric',
                   month: 'long',
-                })}
+                })}{' '}
+                · {termLabel()}
               </p>
             </div>
           ) : (
-            <h1 className="font-display text-2xl font-bold tracking-tight text-gk-ink sm:text-3xl">
+            <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-gk-ink">
               {activeTab === 'tutors' ? 'Tutors' : 'Visits'}
             </h1>
           )}
@@ -389,7 +391,27 @@ export default function ParentDashboard() {
               setSelectedStudent(student);
               setShowDataSheetsModal(true);
             }}
-          />
+          >
+            {/* Students Section */}
+            <StudentList
+              students={students}
+              teachers={teachers}
+              sessions={sessions}
+              progress={dashboardStats.studentProgress}
+              onAddStudent={() => setShowCreateStudentModal(true)}
+              onEditStudent={handleEditStudent}
+              onSaveStudent={handleSaveStudent}
+              onDeleteStudent={handleDeleteStudent}
+              onViewDataSheets={student => {
+                setSelectedStudent(student);
+                setShowDataSheetsModal(true);
+              }}
+              onAssignTeacher={student => {
+                setSelectedStudent(student);
+                setShowAssignmentModal(true);
+              }}
+            />
+          </ParentHome>
         )}
 
         {/* Error Display */}
@@ -440,29 +462,7 @@ export default function ParentDashboard() {
         </AnimatePresence>
 
         {/* Content based on active tab */}
-        {activeTab === 'overview' ? (
-          <>
-            {/* Students Section */}
-            <StudentList
-              students={students}
-              teachers={teachers}
-              sessions={sessions}
-              progress={dashboardStats.studentProgress}
-              onAddStudent={() => setShowCreateStudentModal(true)}
-              onEditStudent={handleEditStudent}
-              onSaveStudent={handleSaveStudent}
-              onDeleteStudent={handleDeleteStudent}
-              onViewDataSheets={student => {
-                setSelectedStudent(student);
-                setShowDataSheetsModal(true);
-              }}
-              onAssignTeacher={student => {
-                setSelectedStudent(student);
-                setShowAssignmentModal(true);
-              }}
-            />
-          </>
-        ) : activeTab === 'tutors' ? (
+        {activeTab === 'overview' ? null : activeTab === 'tutors' ? (
           <TeacherList
             teachers={teachers}
             onAddTeacher={() => setShowCreateTeacherModal(true)}

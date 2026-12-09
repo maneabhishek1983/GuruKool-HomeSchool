@@ -38,12 +38,17 @@ export default function StudentList({
   onSaveStudent,
 }: StudentListProps) {
   return (
-    <section className="mb-10" aria-labelledby="children-heading">
+    <section aria-labelledby="children-heading">
       <h2
         id="children-heading"
-        className="mb-4 font-display text-xl font-bold text-gk-ink"
+        className="mb-4 font-display text-xl font-semibold tracking-tight text-gk-ink"
       >
-        Children
+        Children{' '}
+        {students.length > 0 && (
+          <span className="tabular font-normal text-gk-subtle">
+            ({students.length})
+          </span>
+        )}
       </h2>
 
       {students.length === 0 ? (

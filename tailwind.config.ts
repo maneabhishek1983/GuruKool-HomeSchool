@@ -12,15 +12,17 @@ const config: Config = {
       colors: {
         // App design tokens (2026-12 refresh). Use these for new work.
         gk: {
-          canvas: '#F7F6F2', // app background (warm alabaster)
+          canvas: '#F6F5F1', // app background (warm alabaster)
           surface: '#FFFFFF', // cards, sheets
           line: '#E2E8F0', // hairline borders
           'line-strong': '#CBD5E1',
           ink: '#0F172A', // headings, body
           muted: '#475569', // secondary text
           subtle: '#64748B', // tertiary text (meets 4.5:1 on white)
-          brand: '#1F4B3B', // primary buttons, active nav
-          'brand-hover': '#16382B',
+          brand: '#1B4332', // primary buttons, active nav
+          'brand-hover': '#143326',
+          forest: '#1B4332', // signature summary banner
+          gold: '#E5A93B', // active days and highlights on forest
           'brand-tint': '#E7EFEA', // active nav background
           'sage-tint': '#F3F7F5', // soft header zones
           ochre: '#D99B26', // warm accent, used sparingly
