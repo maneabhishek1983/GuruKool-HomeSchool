@@ -242,6 +242,13 @@ test.describe('flag on', () => {
       expect(new Set(keys).size).toBe(keys.length);
 
       // Parent sees the same visit without reloading.
+      await expect(
+        pp.getByRole('heading', { level: 1, name: 'End the visit' })
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        pp.getByText('Show this to the tutor to finish')
+      ).toBeVisible();
+      await expect(pp.getByText(/Tutor A is with Child A1/)).toBeVisible();
       await expect(pp.getByText('Child A1').first()).toBeVisible({
         timeout: 15_000,
       });
@@ -256,6 +263,9 @@ test.describe('flag on', () => {
       await expect(tp.getByText('Waiting for client')).toBeVisible();
 
       // Client agrees.
+      await expect(
+        pp.getByRole('heading', { level: 1, name: 'Start a visit' })
+      ).toBeVisible({ timeout: 15_000 });
       await expect(pp.getByRole('button', { name: 'Agree' })).toBeVisible({
         timeout: 15_000,
       });
