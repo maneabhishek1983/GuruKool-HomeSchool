@@ -10,14 +10,16 @@ export interface ChildTone {
   fg: string;
   /** Card edge and week-strip dot. */
   edge: string;
+  /** Very soft tint for the child card's header zone. */
+  zone: string;
 }
 
 export const CHILD_TONES: ChildTone[] = [
-  { bg: '#E7EFEA', fg: '#1E4D3B', edge: '#3F7A5E' }, // sage
-  { bg: '#FBEFD6', fg: '#7A4F00', edge: '#D9961A' }, // marigold
-  { bg: '#E2EDF7', fg: '#1D4A73', edge: '#4F86B8' }, // sky
-  { bg: '#F6E5DD', fg: '#843A22', edge: '#C26B4F' }, // clay
-  { bg: '#ECE5F1', fg: '#56306A', edge: '#9068A8' }, // heather
+  { bg: '#E7EFEA', fg: '#1F4B3B', edge: '#3F7A5E', zone: '#F3F7F5' }, // sage
+  { bg: '#FBEFD6', fg: '#7A4F00', edge: '#D99B26', zone: '#FDF9F0' }, // marigold
+  { bg: '#E2EDF7', fg: '#1D4A73', edge: '#4F86B8', zone: '#F3F8FC' }, // sky
+  { bg: '#F6E5DD', fg: '#843A22', edge: '#C26B4F', zone: '#FCF6F3' }, // clay
+  { bg: '#ECE5F1', fg: '#56306A', edge: '#9068A8', zone: '#F8F5FA' }, // heather
 ];
 
 export function toneFor(index: number): ChildTone {
