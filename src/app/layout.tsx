@@ -29,7 +29,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="en"
+      lang="en-GB"
       suppressHydrationWarning
       className={`${inter.variable} ${jakarta.variable}`}
     >
