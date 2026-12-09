@@ -16,6 +16,8 @@ const FaceCheckIn = React.lazy(
 );
 import { GlassStatCard } from '@/components/layouts/LiquidLearningLayout';
 import TeacherDashboardHero from '@/components/teacher/TeacherDashboardHero';
+import { WorkerHandshake } from '@/components/handshake/WorkerHandshake';
+import { HANDSHAKE_ON } from '@/components/handshake/api';
 import { useTabParam } from '@/lib/useTabParam';
 
 const containerVariants = {
@@ -54,7 +56,9 @@ export default function TeacherDashboard() {
   const { user } = useAuthContext();
   const { canUseFaceRecognition } = useFaceRecognitionAvailability();
   const [activeTab, setActiveTab] = useTabParam<TabId>(TAB_IDS, 'overview');
-  const [checkInMethod, setCheckInMethod] = useState<'code' | 'device'>('code');
+  const [checkInMethod, setCheckInMethod] = useState<
+    'code' | 'device' | 'handshake'
+  >('code');
   const [dashboardStats, setDashboardStats] = useState({
     assignedStudents: 0,
     activeSessions: 0,
@@ -196,6 +200,10 @@ export default function TeacherDashboard() {
                   [
                     { id: 'code', label: "Child's face or QR code" },
                     { id: 'device', label: 'My fingerprint' },
+                    // Two-phone handshake pilot: only when the flag is on.
+                    ...(HANDSHAKE_ON
+                      ? [{ id: 'handshake', label: 'Handshake' } as const]
+                      : []),
                   ] as const
                 ).map(option => (
                   <button
@@ -215,7 +223,11 @@ export default function TeacherDashboard() {
                 ))}
               </div>
 
-              {checkInMethod === 'device' ? (
+              {HANDSHAKE_ON && checkInMethod === 'handshake' ? (
+                <div className="px-4 sm:px-6">
+                  <WorkerHandshake onChange={() => loadDashboardStats()} />
+                </div>
+              ) : checkInMethod === 'device' ? (
                 <BiometricCheckIn
                   students={assignedStudents.map(student => ({
                     id: student.id,

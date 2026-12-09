@@ -62,64 +62,73 @@ function post(body: Record<string, unknown>) {
   );
 }
 
-describe('POST /api/teacher-sessions/check-in-face', () => {
-  it('checks in, then checks out, from one face match each', async () => {
-    db = new FakeDb({ face_verification_audit: [audit('a1')] });
-    const first = await post({});
-    expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ action: 'check_in' });
-
-    db.rows('face_verification_audit').push(audit('a2'));
-    const second = await post({});
-    expect(second.status).toBe(200);
-    expect(await second.json()).toMatchObject({ action: 'check_out' });
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
-    expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
+describe.each(['off', 'on'])('with the handshake flag %s', flag => {
+  beforeAll(() => {
+    process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE = flag === 'on' ? 'true' : 'false';
+  });
+  afterAll(() => {
+    delete process.env.NEXT_PUBLIC_ENABLE_HANDSHAKE;
   });
 
-  it('refuses to reuse one face match (double tap or retry)', async () => {
-    db = new FakeDb({ face_verification_audit: [audit('a1')] });
-    expect((await post({})).status).toBe(200);
-    const replay = await post({});
-    expect(replay.status).toBe(403);
-    expect(db.rows('teacher_sessions')).toHaveLength(1);
-    expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
-  });
+  describe('POST /api/teacher-sessions/check-in-face', () => {
+    it('checks in, then checks out, from one face match each', async () => {
+      db = new FakeDb({ face_verification_audit: [audit('a1')] });
+      const first = await post({});
+      expect(first.status).toBe(200);
+      expect(await first.json()).toMatchObject({ action: 'check_in' });
 
-  it('will not auto-close a session left open overnight', async () => {
-    const yesterday = new Date(Date.now() - 20 * 3600 * 1000).toISOString();
-    db = new FakeDb({
-      face_verification_audit: [audit('a1')],
-      teacher_sessions: [
-        {
-          id: 's-old',
-          teacher_id: 'teacher-1',
-          student_id: 'student-1',
-          parent_id: 'parent-1',
-          session_start: yesterday,
-          session_end: null,
-          status: 'checked-in',
-        },
-      ],
+      db.rows('face_verification_audit').push(audit('a2'));
+      const second = await post({});
+      expect(second.status).toBe(200);
+      expect(await second.json()).toMatchObject({ action: 'check_out' });
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+      expect(db.rows('teacher_sessions')[0]?.session_end).toBeTruthy();
     });
-    const res = await post({});
-    expect(res.status).toBe(409);
-    expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
-  });
 
-  it('marks location verified only for a precise fix inside the fence', async () => {
-    db = new FakeDb({ face_verification_audit: [audit('a1')] });
-    await post({
-      location: { latitude: 51.44, longitude: -0.9, accuracy: 5000 },
+    it('refuses to reuse one face match (double tap or retry)', async () => {
+      db = new FakeDb({ face_verification_audit: [audit('a1')] });
+      expect((await post({})).status).toBe(200);
+      const replay = await post({});
+      expect(replay.status).toBe(403);
+      expect(db.rows('teacher_sessions')).toHaveLength(1);
+      expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
     });
-    const session = db.rows('teacher_sessions')[0];
-    expect(session?.location_verified ?? false).toBe(false);
-  });
 
-  it('refuses without a recent face match', async () => {
-    db = new FakeDb({
-      face_verification_audit: [audit('a1', 10 * 60 * 1000)],
+    it('will not auto-close a session left open overnight', async () => {
+      const yesterday = new Date(Date.now() - 20 * 3600 * 1000).toISOString();
+      db = new FakeDb({
+        face_verification_audit: [audit('a1')],
+        teacher_sessions: [
+          {
+            id: 's-old',
+            teacher_id: 'teacher-1',
+            student_id: 'student-1',
+            parent_id: 'parent-1',
+            session_start: yesterday,
+            session_end: null,
+            status: 'checked-in',
+          },
+        ],
+      });
+      const res = await post({});
+      expect(res.status).toBe(409);
+      expect(db.rows('teacher_sessions')[0]?.session_end ?? null).toBeNull();
     });
-    expect((await post({})).status).toBe(403);
+
+    it('marks location verified only for a precise fix inside the fence', async () => {
+      db = new FakeDb({ face_verification_audit: [audit('a1')] });
+      await post({
+        location: { latitude: 51.44, longitude: -0.9, accuracy: 5000 },
+      });
+      const session = db.rows('teacher_sessions')[0];
+      expect(session?.location_verified ?? false).toBe(false);
+    });
+
+    it('refuses without a recent face match', async () => {
+      db = new FakeDb({
+        face_verification_audit: [audit('a1', 10 * 60 * 1000)],
+      });
+      expect((await post({})).status).toBe(403);
+    });
   });
 });
