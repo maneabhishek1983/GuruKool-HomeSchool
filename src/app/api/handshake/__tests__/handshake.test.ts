@@ -62,13 +62,14 @@ jest.mock('@/lib/auth-middleware', () => {
   };
 });
 
-// Teacher t1 teaches Ridhwan (parent-1). Teacher t2 teaches both children of
+// Teacher t1 teaches Ridhwan and t4 teaches Mohammed (both parent-1). Teacher t2 teaches both children of
 // parent-2. Teacher t3 has no children. Admin is also teacher t1's profile.
 const TEACHERS: Record<string, { id: string; name: string }[]> = {
   'user-t1': [{ id: 'teacher-1', name: 'Tess' }],
   'admin-1': [{ id: 'teacher-1', name: 'Tess' }],
   'user-t2': [{ id: 'teacher-2', name: 'Tom' }],
   'user-t3': [{ id: 'teacher-3', name: 'Tia' }],
+  'user-t4': [{ id: 'teacher-4', name: 'Theo' }],
 };
 const STUDENTS = [
   {
@@ -88,6 +89,12 @@ const STUDENTS = [
     name: 'Aisha',
     parent_id: 'parent-2',
     assigned_teachers: ['teacher-2'],
+  },
+  {
+    id: 'student-4',
+    name: 'Mohammed',
+    parent_id: 'parent-1',
+    assigned_teachers: ['teacher-4'],
   },
   {
     id: 'student-9',
@@ -152,6 +159,7 @@ function freshDb(seed: Record<string, Record<string, unknown>[]> = {}) {
       teachers: [
         { id: 'teacher-1', name: 'Tess' },
         { id: 'teacher-2', name: 'Tom' },
+        { id: 'teacher-4', name: 'Theo' },
       ],
       students: STUDENTS.map(s => ({
         id: s.id,
@@ -320,6 +328,52 @@ describe('handshake: end and mid-visit check', () => {
     expect(session!.duration_minutes).toBe(50);
     expect(session!.status).toBe('checked-out');
     expect(res.body.visit.endedAt).toBeTruthy();
+  });
+
+  it('one family code, two tutors at once: each starts and ends only their own visit', async () => {
+    asTeacher('user-t1');
+    const a = await scan({ code: (await issue()).code });
+    expect(a.body.step).toBe('started');
+    expect(a.body.visit.studentName).toBe('Ridhwan');
+
+    at(10);
+    asTeacher('user-t4');
+    const b = await scan({ code: (await issue()).code });
+    expect(b.body.step).toBe('started');
+    expect(b.body.visit.studentName).toBe('Mohammed');
+    expect(
+      db.rows('teacher_sessions').filter(r => !r.session_end)
+    ).toHaveLength(2);
+
+    // Tutor 1 leaves: their visit ends, tutor 4's stays open.
+    at(50);
+    asTeacher('user-t1');
+    const aEnd = await scan({ code: (await issue()).code });
+    expect(aEnd.body.step).toBe('ended');
+    expect(aEnd.body.visit.studentName).toBe('Ridhwan');
+    const open = db.rows('teacher_sessions').filter(r => !r.session_end);
+    expect(open.map(r => r.teacher_id)).toEqual(['teacher-4']);
+
+    // The parent sees one open, one finished.
+    asParent('parent-1');
+    const list = await visitsRoute.GET(req('/api/handshake/visits'));
+    const visits = (await list.json()).visits as Array<{
+      studentName: string;
+      endedAt: string | null;
+    }>;
+    expect(visits.filter(v => !v.endedAt).map(v => v.studentName)).toEqual([
+      'Mohammed',
+    ]);
+    expect(visits.filter(v => v.endedAt).map(v => v.studentName)).toEqual([
+      'Ridhwan',
+    ]);
+
+    // Tutor 4 leaves.
+    at(70);
+    asTeacher('user-t4');
+    const bEnd = await scan({ code: (await issue()).code });
+    expect(bEnd.body.step).toBe('ended');
+    expect(bEnd.body.visit.durationMinutes).toBe(60);
   });
 
   it('the mid-visit check is issued once and a pass is recorded', async () => {
