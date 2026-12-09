@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
 import { AREA_LABEL, NAV, isActive, type ShellArea } from './nav';
+import { LiveLessonBar } from './LiveLessonBar';
 
 const ICON_STROKE = 1.75;
 
@@ -102,6 +103,7 @@ export function AppShell({
   const pathname = usePathname();
   const tab = useSearchParams().get('tab');
   const items = NAV[area];
+  const { user } = useAuthContext();
 
   return (
     <div className="min-h-screen bg-gk-canvas text-gk-ink">
@@ -142,7 +144,10 @@ export function AppShell({
         <AccountMenu area={area} />
       </header>
 
-      <main className="pb-24 lg:pb-0 lg:pl-60">{children}</main>
+      <main className="pb-24 lg:pb-0 lg:pl-60">
+        <LiveLessonBar area={area} userId={user?.id} />
+        {children}
+      </main>
 
       {/* Phones: bottom menu */}
       <nav
