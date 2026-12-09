@@ -1,7 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ChevronDown, Link2, NotebookPen, Pencil, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  MoreHorizontal,
+  NotebookPen,
+  Pencil,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import type { StudentProfile, TeacherProfile } from '@/types';
 import type { TimesheetEntry } from '@/services/timesheet.service';
 import StudentProfileCard from '@/components/parent/StudentProfileCard';
@@ -27,6 +34,82 @@ interface ChildCardProps {
   tone?: ChildTone;
   /** Saves the activities tutors record; resolves false on failure. */
   onSaveActivities?: (updates: Partial<StudentProfile>) => Promise<boolean>;
+}
+
+/** Edit and remove, kept behind a ••• button so remove is never one stray tap. */
+function CardMenu({
+  name,
+  onEdit,
+  onDelete,
+}: {
+  name: string;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+
+  const item =
+    'flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors duration-150';
+  return (
+    <div ref={ref} className="relative flex-none">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`More for ${name}`}
+        className="flex h-10 w-10 items-center justify-center rounded-xl text-gk-muted transition-colors duration-150 hover:bg-white/70 hover:text-gk-ink"
+      >
+        <MoreHorizontal size={20} strokeWidth={STROKE} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-11 z-20 w-48 rounded-xl border border-gk-hairline bg-white p-1.5 shadow-gk-pop"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
+            className={`${item} text-gk-ink hover:bg-slate-100`}
+          >
+            <Pencil size={16} strokeWidth={STROKE} aria-hidden="true" />
+            Edit profile
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
+            className={`${item} text-gk-err-fg hover:bg-gk-err-bg`}
+          >
+            <Trash2 size={16} strokeWidth={STROKE} aria-hidden="true" />
+            Remove child
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -64,62 +147,50 @@ export default function ChildCard({
 
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-2xl border border-gk-line bg-white"
-      style={{ boxShadow: `inset 0 4px 0 ${tone.edge}` }}
+      id={`child-${student.id}`}
+      className="flex scroll-mt-24 flex-col rounded-2xl border border-gk-hairline bg-white shadow-gk-card"
     >
-      <div className="flex items-start gap-4 p-6 pb-4">
+      {/* Header zone */}
+      <div
+        className="flex items-center gap-4 rounded-t-2xl border-b border-gk-hairline px-5 py-4 sm:px-6"
+        style={{ background: tone.zone }}
+      >
         <span
           aria-hidden="true"
-          className="flex h-12 w-12 flex-none items-center justify-center rounded-full font-display text-lg font-bold"
+          className="flex h-11 w-11 flex-none items-center justify-center rounded-full font-display text-lg font-bold ring-2 ring-white"
           style={{ background: tone.bg, color: tone.fg }}
         >
           {student.name.charAt(0).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-lg font-bold text-gk-ink">
+          <h3 className="truncate font-display text-lg font-semibold tracking-tight text-gk-ink">
             {student.name}
           </h3>
-          <p className="text-sm text-gk-muted">
-            {student.age} years ·{' '}
+          <p className="truncate text-sm text-gk-muted">
+            <span className="tabular">{student.age}</span> years ·{' '}
             {student.academicStandard?.name ?? student.grade}
           </p>
         </div>
-        <div className="flex flex-none gap-1">
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label={`Edit ${student.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-gk-muted transition-colors duration-150 hover:bg-slate-100 hover:text-gk-ink"
-          >
-            <Pencil size={18} strokeWidth={STROKE} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={`Remove ${student.name}`}
-            className="flex h-11 w-11 items-center justify-center rounded-xl text-gk-muted transition-colors duration-150 hover:bg-gk-err-bg hover:text-gk-err-fg"
-          >
-            <Trash2 size={18} strokeWidth={STROKE} aria-hidden="true" />
-          </button>
-        </div>
+        <CardMenu name={student.name} onEdit={onEdit} onDelete={onDelete} />
       </div>
 
-      <dl className="grid grid-cols-2 gap-px border-y border-gk-line bg-gk-line">
-        <div className="bg-white px-6 py-3">
-          <dt className="text-xs text-gk-muted">This month</dt>
-          <dd className="tabular mt-0.5 font-semibold text-gk-ink">
-            {formatMinutes(monthMinutes)}
-          </dd>
-        </div>
-        <div className="bg-white px-6 py-3">
-          <dt className="text-xs text-gk-muted">Last visit</dt>
-          <dd className="tabular mt-0.5 font-semibold text-gk-ink">
-            {last ? formatDay(last.check_in_time) : 'None yet'}
-          </dd>
-        </div>
-      </dl>
+      <div className="flex flex-col gap-5 p-5 sm:p-6">
+        {/* Metric tiles */}
+        <dl className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-gk-canvas px-4 py-3">
+            <dt className="text-xs font-medium text-gk-subtle">This month</dt>
+            <dd className="tabular mt-1 font-display text-lg font-semibold text-gk-ink">
+              {formatMinutes(monthMinutes)}
+            </dd>
+          </div>
+          <div className="rounded-xl bg-gk-canvas px-4 py-3">
+            <dt className="text-xs font-medium text-gk-subtle">Last visit</dt>
+            <dd className="tabular mt-1 font-display text-lg font-semibold text-gk-ink">
+              {last ? formatDay(last.check_in_time) : 'None yet'}
+            </dd>
+          </div>
+        </dl>
 
-      <div className="flex flex-col gap-4 p-6">
         {typeof progress === 'number' && progress > 0 && (
           <div>
             <div className="flex justify-between text-sm">
@@ -129,7 +200,7 @@ export default function ChildCard({
               </span>
             </div>
             <div
-              className="mt-2 h-2 rounded-full bg-slate-100"
+              className="mt-2 h-1.5 rounded-full bg-slate-100"
               role="progressbar"
               aria-valuenow={progress}
               aria-valuemin={0}
@@ -137,57 +208,63 @@ export default function ChildCard({
               aria-label={`${student.name}: planned activities done`}
             >
               <div
-                className="h-2 rounded-full bg-gk-brand"
+                className="h-1.5 rounded-full bg-gk-brand"
                 style={{ width: `${Math.min(100, progress)}%` }}
               />
             </div>
           </div>
         )}
 
-        <div>
-          <p className="text-xs text-gk-muted">Tutors</p>
-          {tutors.length > 0 ? (
-            <p className="mt-0.5 text-sm text-gk-ink">{tutors.join(', ')}</p>
-          ) : (
-            <p className="mt-0.5 text-sm text-gk-ink">None assigned yet</p>
+        <div className="flex flex-col gap-2.5">
+          <p className="text-sm text-gk-muted">
+            <span className="text-gk-subtle">
+              Tutor{tutors.length === 1 ? '' : 's'}:{' '}
+            </span>
+            <span className="font-medium text-gk-ink">
+              {tutors.length > 0 ? tutors.join(', ') : 'none assigned yet'}
+            </span>
+          </p>
+          {subjects.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Subjects">
+              {subjects.slice(0, 6).map(name => (
+                <li
+                  key={name}
+                  className="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                  style={{
+                    background: tone.zone,
+                    color: tone.fg,
+                    borderColor: tone.bg,
+                  }}
+                >
+                  {name}
+                </li>
+              ))}
+              {subjects.length > 6 && (
+                <li className="px-1 py-0.5 text-xs text-gk-subtle">
+                  +{subjects.length - 6} more
+                </li>
+              )}
+            </ul>
           )}
         </div>
 
-        {subjects.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Subjects">
-            {subjects.slice(0, 6).map(name => (
-              <li
-                key={name}
-                className="rounded-full px-2.5 py-1 text-xs font-medium"
-                style={{ background: tone.bg, color: tone.fg }}
-              >
-                {name}
-              </li>
-            ))}
-            {subjects.length > 6 && (
-              <li className="px-1 py-1 text-xs text-gk-subtle">
-                +{subjects.length - 6} more
-              </li>
-            )}
-          </ul>
-        )}
-
-        <div className="flex flex-wrap gap-2">
+        {/* Split action bar */}
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-gk-hairline">
           <button
             type="button"
             onClick={onViewDataSheets}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 bg-gk-brand text-sm font-semibold text-white transition-colors duration-150 hover:bg-gk-brand-hover"
           >
-            <NotebookPen size={18} strokeWidth={STROKE} aria-hidden="true" />
+            <NotebookPen size={17} strokeWidth={STROKE} aria-hidden="true" />
             Lesson notes
           </button>
           <button
             type="button"
             onClick={onAssignTeacher}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 border-l border-gk-hairline bg-white text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
           >
-            <Link2 size={18} strokeWidth={STROKE} aria-hidden="true" />
-            Assign tutor
+            <Users size={17} strokeWidth={STROKE} aria-hidden="true" />
+            Manage tutors
           </button>
         </div>
 

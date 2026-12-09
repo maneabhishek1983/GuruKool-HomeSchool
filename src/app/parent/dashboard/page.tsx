@@ -12,7 +12,7 @@ import { StudentProfile, TeacherProfile } from '@/types';
 import { academicStandardsService } from '@/services/academic-standards.service';
 import { DatabaseService } from '@/services/database.service';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
-import { Link2, Plus, UserPlus } from 'lucide-react';
+import { Plus, UserPlus } from 'lucide-react';
 import { useTabParam } from '@/lib/useTabParam';
 import { greeting } from '@/components/parent/home/tones';
 import ParentHome from '@/components/parent/home/ParentHome';
@@ -360,14 +360,6 @@ export default function ParentDashboard() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setShowAssignmentModal(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
-            >
-              <Link2 size={18} strokeWidth={1.75} aria-hidden="true" />
-              Assign tutors
-            </button>
-            <button
-              type="button"
               onClick={() => setShowCreateTeacherModal(true)}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 text-sm font-semibold text-gk-ink transition-colors duration-150 hover:bg-slate-50"
             >
@@ -393,6 +385,10 @@ export default function ParentDashboard() {
             onAddStudent={() => setShowCreateStudentModal(true)}
             onAddTeacher={() => setShowCreateTeacherModal(true)}
             onAssignTeachers={() => setShowAssignmentModal(true)}
+            onOpenNotes={student => {
+              setSelectedStudent(student);
+              setShowDataSheetsModal(true);
+            }}
           />
         )}
 

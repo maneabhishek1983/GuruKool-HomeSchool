@@ -277,7 +277,7 @@ export const DataSheetsViewer: React.FC<DataSheetsViewerProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <motion.div
-        className="absolute inset-0 bg-gk-ink/40"
+        className="absolute inset-0 bg-gk-ink/30 backdrop-blur-[2px]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         onClick={onClose}
@@ -290,9 +290,9 @@ export const DataSheetsViewer: React.FC<DataSheetsViewerProps> = ({
         initial={{ x: 40, opacity: 0 }}
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="relative flex h-full w-full max-w-xl flex-col bg-gk-canvas shadow-xl"
+        className="relative flex h-full w-full max-w-xl flex-col border-l border-white/60 bg-white/90 shadow-gk-pop backdrop-blur-md"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-gk-line bg-white px-5 py-4 sm:px-6">
+        <header className="flex items-start justify-between gap-3 border-b border-gk-hairline px-5 py-4 sm:px-6">
           <div>
             <h2
               id="lesson-notes-title"
