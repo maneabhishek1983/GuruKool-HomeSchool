@@ -31,8 +31,13 @@ BEGIN
       CHECK ((verification_method)::text = ANY (ARRAY[
         'qr_code'::text, 'face_recognition'::text, 'biometric'::text, 'manual'::text
       ]));
+    EXECUTE replace(
+      pg_get_functiondef('public.normalise_teacher_session()'::regprocedure),
+      $l$('qr_code', 'face_recognition', 'biometric', 'manual', 'handshake')$l$,
+      $l$('qr_code', 'face_recognition', 'biometric', 'manual')$l$
+    );
   ELSE
-    RAISE NOTICE 'Handshake sessions exist; keeping the widened verification_method CHECK.';
+    RAISE NOTICE 'Handshake sessions exist; keeping the widened CHECK and trigger list.';
   END IF;
 END $$;
 

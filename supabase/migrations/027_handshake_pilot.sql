@@ -2,6 +2,7 @@
 --
 -- Two-phone handshake check-in (pilot). ADDITIVE ONLY:
 --   * widens teacher_sessions.verification_method to allow 'handshake'
+--     (the CHECK and the list in normalise_teacher_session())
 --   * adds five new tables, all with row-level security
 -- Nothing existing is dropped, renamed or given a new meaning.
 -- Reverse with 027_handshake_pilot_down.sql.
@@ -17,6 +18,25 @@ ALTER TABLE public.teacher_sessions
     'qr_code'::text, 'face_recognition'::text, 'biometric'::text,
     'manual'::text, 'handshake'::text
   ]));
+
+-- 1b. The BEFORE trigger from migration 024 relabels any method outside its
+--     own list as 'manual'. Add 'handshake' to that list too, editing the
+--     live function text in place so nothing else in it changes.
+DO $$
+DECLARE
+  old_list constant text := $l$('qr_code', 'face_recognition', 'biometric', 'manual')$l$;
+  new_list constant text := $l$('qr_code', 'face_recognition', 'biometric', 'manual', 'handshake')$l$;
+  def text;
+BEGIN
+  def := pg_get_functiondef('public.normalise_teacher_session()'::regprocedure);
+  IF position(new_list IN def) > 0 THEN
+    RETURN; -- already applied
+  END IF;
+  IF (length(def) - length(replace(def, old_list, ''))) / length(old_list) <> 1 THEN
+    RAISE EXCEPTION 'normalise_teacher_session() is not as expected; stopping';
+  END IF;
+  EXECUTE replace(def, old_list, new_list);
+END $$;
 
 -- 2. Stand-in links: a named person who may show the family's code.
 --    Only SHA-256 of the link token is stored; revocation is a timestamp.
