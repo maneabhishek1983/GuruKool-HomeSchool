@@ -23,12 +23,13 @@ export interface NavItem {
 /** One list per role. Add an entry only once its page exists. */
 export const NAV: Record<ShellArea, NavItem[]> = {
   parent: [
-    { label: 'Home', href: '/parent/dashboard', icon: House },
+    { label: 'Overview', href: '/parent/dashboard', icon: House },
     {
       label: 'Visits',
       href: '/parent/dashboard?tab=sessions',
       icon: CalendarCheck,
     },
+    { label: 'Tutors', href: '/parent/dashboard?tab=tutors', icon: Users },
   ],
   teacher: [
     { label: 'Today', href: '/teacher/dashboard', icon: House },
@@ -69,6 +70,20 @@ export const AREA_LABEL: Record<ShellArea, string> = {
   parent: 'Parent',
   teacher: 'Tutor',
   admin: 'Admin',
+};
+
+/** The line under the wordmark in the sidebar. */
+export const PORTAL_LABEL: Record<ShellArea, string> = {
+  parent: 'Parent portal',
+  teacher: 'Tutor portal',
+  admin: 'Admin',
+};
+
+/** How the account card describes the signed-in person. */
+export const ACCOUNT_LABEL: Record<ShellArea, string> = {
+  parent: 'Parent account',
+  teacher: 'Tutor account',
+  admin: 'Administrator',
 };
 
 /** Whether a nav link points at the page and tab now shown. */

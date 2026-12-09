@@ -4,25 +4,43 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Wordmark } from '@/components/brand/BrandLogo';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { LogOut } from 'lucide-react';
+import { ChevronsUpDown, LogOut } from 'lucide-react';
 import { useAuthContext } from '@/lib/authContext';
-import { AREA_LABEL, NAV, isActive, type ShellArea } from './nav';
+import {
+  ACCOUNT_LABEL,
+  NAV,
+  PORTAL_LABEL,
+  isActive,
+  type ShellArea,
+} from './nav';
 import { LiveLessonBar } from './LiveLessonBar';
 
 const ICON_STROKE = 1.75;
 
-function BrandMark() {
+function BrandMark({ label }: { label?: string }) {
   return (
     <Link
       href="/"
-      className="flex items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gk-brand"
+      className="inline-flex flex-col rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gk-brand"
     >
       <Wordmark className="text-[22px]" />
+      {label && (
+        <span className="mt-0.5 text-xs font-medium text-gk-subtle">
+          {label}
+        </span>
+      )}
     </Link>
   );
 }
 
-function AccountMenu({ area }: { area: ShellArea }) {
+function AccountMenu({
+  area,
+  variant = 'compact',
+}: {
+  area: ShellArea;
+  /** 'card' is the sidebar profile card; 'compact' the phone top-bar avatar. */
+  variant?: 'card' | 'compact';
+}) {
   const { user, logout } = useAuthContext();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -50,22 +68,40 @@ function AccountMenu({ area }: { area: ShellArea }) {
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 text-left transition-colors duration-150 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gk-brand"
+        className={`flex min-h-[44px] w-full items-center gap-3 text-left transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gk-brand ${
+          variant === 'card'
+            ? 'rounded-xl border border-gk-hairline bg-white p-2.5 shadow-gk-card hover:border-gk-line-strong'
+            : 'rounded-full p-0.5 hover:bg-slate-100'
+        }`}
       >
-        <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-gk-brand text-sm font-semibold text-white">
+        <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-gk-brand font-display text-sm font-semibold text-white">
           {initial}
         </span>
-        <span className="hidden min-w-0 flex-col lg:flex">
-          <span className="truncate text-sm font-semibold text-gk-ink">
-            {name}
-          </span>
-          <span className="text-xs text-gk-subtle">{AREA_LABEL[area]}</span>
-        </span>
+        {variant === 'card' && (
+          <>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-semibold text-gk-ink">
+                {name}
+              </span>
+              <span className="text-xs text-gk-subtle">
+                {ACCOUNT_LABEL[area]}
+              </span>
+            </span>
+            <ChevronsUpDown
+              size={16}
+              strokeWidth={ICON_STROKE}
+              className="flex-none text-gk-subtle"
+              aria-hidden="true"
+            />
+          </>
+        )}
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-gk-line bg-white p-1.5 shadow-sm lg:bottom-12 lg:left-0 lg:right-auto lg:top-auto"
+          className={`absolute z-50 w-60 rounded-xl border border-gk-hairline bg-white p-1.5 shadow-gk-pop ${
+            variant === 'card' ? 'bottom-full left-0 mb-2' : 'right-0 top-12'
+          }`}
         >
           <p className="px-3 py-2 text-sm text-gk-muted">
             Signed in as{' '}
@@ -106,11 +142,11 @@ export function AppShell({
   const { user } = useAuthContext();
 
   return (
-    <div className="min-h-screen bg-gk-canvas text-gk-ink">
+    <div className="gk-canvas-wash min-h-screen text-gk-ink">
       {/* Wide screens: left menu */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-gk-line bg-white px-3 py-5 lg:flex">
-        <div className="px-2">
-          <BrandMark />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-gk-hairline bg-white/80 px-3 py-6 backdrop-blur lg:flex">
+        <div className="px-3">
+          <BrandMark label={PORTAL_LABEL[area]} />
         </div>
         <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
           {items.map(item => {
@@ -121,25 +157,31 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gk-brand ${
+                className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[15px] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gk-brand ${
                   active
                     ? 'bg-gk-brand-tint font-semibold text-gk-brand'
-                    : 'text-gk-muted hover:bg-slate-100 hover:text-gk-ink'
+                    : 'text-gk-muted hover:bg-slate-100/80 hover:text-gk-ink'
                 }`}
               >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-gk-brand"
+                  />
+                )}
                 <Icon size={20} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 {item.label}
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto border-t border-gk-line pt-3">
-          <AccountMenu area={area} />
+        <div className="mt-auto pt-3">
+          <AccountMenu area={area} variant="card" />
         </div>
       </aside>
 
       {/* Phones: top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-gk-line bg-gk-canvas/95 px-4 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-gk-hairline bg-gk-canvas/90 px-4 backdrop-blur lg:hidden">
         <BrandMark />
         <AccountMenu area={area} />
       </header>
@@ -152,7 +194,7 @@ export function AppShell({
       {/* Phones: bottom menu */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-gk-line bg-white px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-1 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-gk-hairline bg-white/95 backdrop-blur px-1 pb-[max(env(safe-area-inset-bottom),6px)] pt-1 lg:hidden"
       >
         {items.map(item => {
           const active = isActive(item.href, pathname, tab);

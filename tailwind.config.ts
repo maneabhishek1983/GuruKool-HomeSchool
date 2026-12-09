@@ -12,16 +12,20 @@ const config: Config = {
       colors: {
         // App design tokens (2026-12 refresh). Use these for new work.
         gk: {
-          canvas: '#FAF9F6', // app background
+          canvas: '#F7F6F2', // app background (warm alabaster)
           surface: '#FFFFFF', // cards, sheets
           line: '#E2E8F0', // hairline borders
           'line-strong': '#CBD5E1',
           ink: '#0F172A', // headings, body
           muted: '#475569', // secondary text
           subtle: '#64748B', // tertiary text (meets 4.5:1 on white)
-          brand: '#1E4D3B', // primary buttons, active nav
-          'brand-hover': '#173D2F',
+          brand: '#1F4B3B', // primary buttons, active nav
+          'brand-hover': '#16382B',
           'brand-tint': '#E7EFEA', // active nav background
+          'sage-tint': '#F3F7F5', // soft header zones
+          ochre: '#D99B26', // warm accent, used sparingly
+          'ochre-tint': '#FDF9F0',
+          hairline: 'rgba(15, 23, 42, 0.07)', // card borders
           'ok-bg': '#DCFCE7',
           'ok-fg': '#166534',
           'wait-bg': '#FEF3C7',
@@ -227,6 +231,11 @@ const config: Config = {
         '3xl': '1.5rem',
       },
       boxShadow: {
+        // Cards: a 1px contact shadow plus a soft lift.
+        'gk-card':
+          '0 1px 2px rgba(15,23,42,0.04), 0 8px 20px -6px rgba(15,23,42,0.06)',
+        'gk-pop':
+          '0 2px 4px rgba(15,23,42,0.05), 0 16px 40px -8px rgba(15,23,42,0.14)',
         soft: '0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04)',
         medium:
           '0 4px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
