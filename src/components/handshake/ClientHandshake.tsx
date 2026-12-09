@@ -406,7 +406,7 @@ export function ClientHandshake({
       return;
     }
     loadVisits();
-    const t = setInterval(loadVisits, 5000);
+    const t = setInterval(loadVisits, 3000);
     return () => clearInterval(t);
   }, [ready, loadVisits]);
 
@@ -425,7 +425,7 @@ export function ClientHandshake({
   const openVisits = visits.filter(v => !v.endedAt);
   const today = new Date().toDateString();
   const todays = visits.filter(
-    v => new Date(v.startedAt).toDateString() === today
+    v => v.endedAt && new Date(v.startedAt).toDateString() === today
   );
 
   return (
@@ -449,9 +449,7 @@ export function ClientHandshake({
         )}
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-lg font-semibold text-gk-ink">
-            {openVisits.length > 0
-              ? 'Show this to the tutor to finish'
-              : 'Show this to the tutor'}
+            Show this to the tutor
           </h2>
           <div className="inline-flex items-center gap-2 text-sm font-medium text-gk-ink">
             <Wifi size={16} strokeWidth={STROKE} aria-hidden="true" />
@@ -463,17 +461,14 @@ export function ClientHandshake({
             />
           </div>
         </div>
-        {openVisits.map(v => (
-          <p key={v.id} className="mt-1 text-sm font-medium text-gk-ink">
-            {v.teacherName ?? 'The tutor'} is with{' '}
-            {v.studentName ?? 'your child'} since {time(v.startedAt)}. When they
-            finish, they scan this code.
-          </p>
-        ))}
         <p className="mt-1 text-sm text-gk-muted">
           {online
             ? 'Read the six digits to the tutor; they type them in.'
             : 'The tutor scans the code, or types the six digits.'}
+        </p>
+        <p className="mt-1 text-sm text-gk-muted">
+          One code for every tutor: it starts a visit for a tutor arriving and
+          ends it for a tutor leaving.
         </p>
         <div className="mt-6">
           {issued ? (
@@ -496,13 +491,55 @@ export function ClientHandshake({
       </section>
 
       <div className="flex flex-col gap-6">
+        {openVisits.length > 0 && (
+          <section aria-labelledby="hs-now">
+            <h2
+              id="hs-now"
+              className="mb-3 font-display text-lg font-semibold text-gk-ink"
+            >
+              Happening now
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {openVisits.map(v => (
+                <li
+                  key={v.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-gk-hairline bg-white p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-gk-ink">
+                      {v.teacherName ?? 'Tutor'} with{' '}
+                      {v.studentName ?? 'your child'}
+                    </p>
+                    <p className="tabular text-sm text-gk-muted">
+                      {v.mode === 'online' ? 'Online · ' : ''}since{' '}
+                      {time(v.startedAt)}
+                    </p>
+                  </div>
+                  {v.midCheck.dueNow ? (
+                    <span className="shrink-0 rounded-full bg-gk-wait-bg px-3 py-1 text-xs font-semibold text-gk-wait-fg">
+                      Mid-visit check due
+                    </span>
+                  ) : (
+                    <span className="shrink-0 rounded-full bg-gk-ok-bg px-3 py-1 text-xs font-semibold text-gk-ok-fg">
+                      In progress
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-sm text-gk-muted">
+              To finish, the tutor scans the code again. Another tutor arriving
+              uses the same code to start.
+            </p>
+          </section>
+        )}
         <section>
           <h2 className="mb-3 font-display text-lg font-semibold text-gk-ink">
-            Today’s visits
+            Finished today
           </h2>
           {todays.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-gk-line-strong bg-white p-5 text-sm text-gk-muted">
-              No handshake visits yet today.
+              No finished visits yet today.
             </p>
           ) : (
             <ul className="flex flex-col gap-3">
