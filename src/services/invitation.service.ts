@@ -30,13 +30,10 @@ export class InvitationService {
    * Generate a cryptographically secure invitation token
    */
   static generateSecureToken(): string {
-    // Generate 32 random bytes and convert to base64url
-    const buffer = crypto.randomBytes(32);
-    return buffer
-      .toString('base64')
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=/g, '');
+    // 32 random bytes as hex: letters a-f and digits only. Base64url tokens
+    // contain "_" and "-", and WhatsApp treats _text_ as italics and strips
+    // the underscores, so links sent there arrived with a different token.
+    return crypto.randomBytes(32).toString('hex');
   }
 
   /**

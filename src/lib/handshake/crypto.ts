@@ -25,9 +25,13 @@ export function newQrToken(): string {
   return `GKH:${randomBytes(16).toString('base64url')}`;
 }
 
-/** 256-bit token for a stand-in link. */
+/**
+ * 256-bit token for a stand-in link, as hex. Links are shared by WhatsApp,
+ * which strips underscores it reads as italics, so the token must contain
+ * only letters and digits.
+ */
 export function newStandinToken(): string {
-  return randomBytes(32).toString('base64url');
+  return randomBytes(32).toString('hex');
 }
 
 /** Keyed hash for codes and QR tokens. */
