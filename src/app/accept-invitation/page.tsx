@@ -3,7 +3,15 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Check, CheckCircle2, GraduationCap, XCircle } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  XCircle,
+} from 'lucide-react';
 
 function AcceptInvitationContent() {
   const router = useRouter();
@@ -17,6 +25,7 @@ function AcceptInvitationContent() {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -216,8 +225,11 @@ function AcceptInvitationContent() {
           <p className="text-sm text-neutral-600 mb-1">Invitation for:</p>
           <p className="font-semibold text-neutral-900">{invitationEmail}</p>
           <p className="text-xs text-neutral-500 mt-2">
-            Expires: {new Date(expiresAt).toLocaleDateString()} at{' '}
-            {new Date(expiresAt).toLocaleTimeString()}
+            Expires: {new Date(expiresAt).toLocaleDateString('en-GB')} at{' '}
+            {new Date(expiresAt).toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
           </p>
         </div>
 
@@ -232,17 +244,37 @@ function AcceptInvitationContent() {
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Password */}
           <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-2">
-              Create Password
+            <label
+              htmlFor="invite-password"
+              className="block text-sm font-medium text-neutral-700 mb-2"
+            >
+              Create password
             </label>
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              className="w-full px-4 py-3 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Enter password"
-              required
-            />
+            <div className="relative">
+              <input
+                id="invite-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className="w-full min-h-[48px] rounded-xl border border-neutral-300 bg-white px-4 py-3 pr-14 text-base text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500"
+                placeholder="Enter password"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(v => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-1 flex w-12 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-800"
+              >
+                {showPassword ? (
+                  <EyeOff size={20} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye size={20} strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Password Strength Indicators */}
@@ -320,14 +352,19 @@ function AcceptInvitationContent() {
 
           {/* Confirm Password */}
           <div>
-            <label className="block text-sm font-medium text-neutral-700 mb-2">
-              Confirm Password
+            <label
+              htmlFor="invite-confirm"
+              className="block text-sm font-medium text-neutral-700 mb-2"
+            >
+              Type it again
             </label>
             <input
-              type="password"
+              id="invite-confirm"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
-              className="w-full px-4 py-3 border border-neutral-300 rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full min-h-[48px] rounded-xl border border-neutral-300 bg-white px-4 py-3 pr-14 text-base text-neutral-900 placeholder:text-neutral-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500"
               placeholder="Re-enter password"
               required
             />
@@ -354,8 +391,15 @@ function AcceptInvitationContent() {
 
         {/* Footer */}
         <p className="text-xs text-neutral-500 text-center mt-6">
-          By creating an account, you agree to our Terms of Service and Privacy
-          Policy.
+          By creating an account you confirm you are 18 or over and agree to the{' '}
+          <Link href="/terms" className="underline">
+            terms
+          </Link>
+          . Read the{' '}
+          <Link href="/privacy" className="underline">
+            privacy notice
+          </Link>
+          .
         </p>
       </motion.div>
     </div>
