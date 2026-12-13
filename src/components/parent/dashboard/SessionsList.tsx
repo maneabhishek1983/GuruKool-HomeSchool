@@ -459,6 +459,14 @@ export default function SessionsList({
                       </span>
                     )}
                   </div>
+                  {session.visit_note?.trim() && (
+                    <p className="col-span-6 -mt-1 text-sm text-slate-600">
+                      <span className="font-medium text-slate-700">
+                        Tutor&rsquo;s note:
+                      </span>{' '}
+                      {session.visit_note}
+                    </p>
+                  )}
                   {session.status === 'checked_in' && (
                     <EndSessionControl
                       sessionId={session.id}

@@ -21,6 +21,9 @@ export interface VisitInput {
   parentResponse?: 'agree' | 'question' | null;
   parentQuestion?: string | null;
   midCheck?: 'passed' | 'missed' | 'not_due' | 'pending' | null;
+  /** The tutor's note on this visit (migration 028). */
+  visitNote?: string | null;
+  visitNoteUpdatedAt?: string | null;
 }
 
 export interface NotesInput {
@@ -46,6 +49,10 @@ export interface EvidenceVisit {
   agreement: Agreement;
   parentQuestion: string | null;
   midCheck: VisitInput['midCheck'];
+  /** The tutor's own note on this visit. */
+  visitNote: string | null;
+  /** True when the note was saved more than an hour after the visit ended. */
+  visitNoteLate: boolean;
   /** Notes recorded for this child on this day (not per visit). */
   dayNotes: string | null;
   short: boolean;
@@ -117,7 +124,9 @@ function londonOffsetMinutes(at: Date): number {
     .find(p => p.type === 'timeZoneName')?.value;
   // "GMT" or "GMT+1"
   const m = part?.match(/GMT([+-]\d+)?(?::(\d+))?/);
-  if (!m || !m[1]) {return 0;}
+  if (!m || !m[1]) {
+    return 0;
+  }
   const h = Number(m[1]);
   return h * 60 + Math.sign(h) * Number(m[2] ?? 0);
 }
@@ -166,7 +175,9 @@ function monthLabel(month: string): string {
 }
 
 function minutesOf(v: VisitInput, now: Date): number {
-  if (typeof v.minutes === 'number' && v.endedAt) {return Math.max(0, v.minutes);}
+  if (typeof v.minutes === 'number' && v.endedAt) {
+    return Math.max(0, v.minutes);
+  }
   const end = v.endedAt ? new Date(v.endedAt) : now;
   return Math.max(
     0,
@@ -175,11 +186,19 @@ function minutesOf(v: VisitInput, now: Date): number {
 }
 
 function notesText(sheet: NotesInput | undefined): string | null {
-  if (!sheet) {return null;}
+  if (!sheet) {
+    return null;
+  }
   const parts: string[] = [];
-  if (sheet.title) {parts.push(sheet.title);}
-  if (sheet.activities.length) {parts.push(sheet.activities.join(', '));}
-  if (sheet.notes) {parts.push(sheet.notes);}
+  if (sheet.title) {
+    parts.push(sheet.title);
+  }
+  if (sheet.activities.length) {
+    parts.push(sheet.activities.join(', '));
+  }
+  if (sheet.notes) {
+    parts.push(sheet.notes);
+  }
   return parts.length ? parts.join(' – ') : null;
 }
 
@@ -215,7 +234,9 @@ export function weeksOfMonth(
       const day = monday + i;
       if (day >= first && day <= last) {
         school++;
-        if (day <= todayIdx) {elapsed++;}
+        if (day <= todayIdx) {
+          elapsed++;
+        }
       }
     }
     weeks.push({
@@ -265,6 +286,8 @@ export function buildEvidenceReport(input: {
         agreement,
         parentQuestion: v.parentQuestion ?? null,
         midCheck: v.midCheck ?? null,
+        visitNote: v.visitNote?.trim() || null,
+        visitNoteLate: isLate(v),
         dayNotes: notesText(notesByDate.get(date)),
         short: !!v.endedAt && minutes < SHORT_MINUTES,
       };
@@ -352,12 +375,27 @@ const AGREEMENT_LABEL: Record<Agreement, string> = {
 };
 
 const csvCell = (v: string | number | null) => {
-  if (v === null) {return '';}
+  if (v === null) {
+    return '';
+  }
   const s = String(v);
   // Neutralise spreadsheet formulas and quote everything.
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return `"${safe.replace(/"/g, '""')}"`;
 };
+
+/** A note saved more than an hour after the visit ended. */
+const LATE_NOTE_MS = 60 * 60 * 1000;
+
+function isLate(v: VisitInput): boolean {
+  if (!v.visitNote?.trim() || !v.visitNoteUpdatedAt || !v.endedAt) {
+    return false;
+  }
+  return (
+    new Date(v.visitNoteUpdatedAt).getTime() - new Date(v.endedAt).getTime() >
+    LATE_NOTE_MS
+  );
+}
 
 export function evidenceCsv(report: EvidenceReport): string {
   const header = [
@@ -369,6 +407,8 @@ export function evidenceCsv(report: EvidenceReport): string {
     'Check-in method',
     'Parent',
     'Mid-visit check',
+    "Tutor's note on the visit",
+    'Note added later',
     'Lesson notes for the day',
   ];
   const rows = report.visits.map(v => [
@@ -380,6 +420,8 @@ export function evidenceCsv(report: EvidenceReport): string {
     v.method,
     AGREEMENT_LABEL[v.agreement],
     v.midCheck ?? '',
+    v.visitNote,
+    v.visitNote ? (v.visitNoteLate ? 'Yes' : 'No') : '',
     v.dayNotes,
   ]);
   return [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -388,7 +430,9 @@ export function evidenceCsv(report: EvidenceReport): string {
 export function formatMinutesShort(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (!h) {return `${m} min`;}
+  if (!h) {
+    return `${m} min`;
+  }
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 

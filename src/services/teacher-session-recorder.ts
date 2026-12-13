@@ -317,3 +317,116 @@ export function toTimesheetEntry(session: TeacherSessionRow) {
     updated_at: session.updated_at,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Visit notes (migration 028)                                         */
+/* ------------------------------------------------------------------ */
+
+/** Longest note a tutor can save. Matches the CHECK in migration 028. */
+export const VISIT_NOTE_MAX = 1000;
+
+/** How long after a visit ends the tutor can still write or change its note. */
+export const VISIT_NOTE_WINDOW_HOURS = 48;
+
+export class VisitNoteError extends Error {
+  constructor(
+    message: string,
+    public readonly status: 400 | 404 | 409
+  ) {
+    super(message);
+    this.name = 'VisitNoteError';
+  }
+}
+
+/** Visits the tutor finished in the last 48 hours, newest first. */
+export async function recentFinishedVisits(
+  db: SupabaseClient,
+  teacherIds: string[],
+  now: Date = new Date(),
+  limit = 5
+): Promise<TeacherSessionRow[]> {
+  if (teacherIds.length === 0) {
+    return [];
+  }
+  const since = new Date(
+    now.getTime() - VISIT_NOTE_WINDOW_HOURS * 3600 * 1000
+  ).toISOString();
+  const { data, error } = await db
+    .from('teacher_sessions')
+    .select('*')
+    .in('teacher_id', teacherIds)
+    .gte('session_end', since)
+    .order('session_end', { ascending: false })
+    .limit(limit);
+  if (error) {
+    throw new Error(`Could not read visits: ${error.message}`);
+  }
+  return (data ?? []) as TeacherSessionRow[];
+}
+
+/**
+ * Save the tutor's note on one of their finished visits. Only the tutor who
+ * ran the visit can write it, and only for 48 hours after it ended, so the
+ * report can be trusted as a record made at the time. An empty note clears it.
+ */
+export async function saveVisitNote(
+  db: SupabaseClient,
+  input: {
+    sessionId: string;
+    teacherIds: string[];
+    note: string;
+    now?: Date;
+  }
+): Promise<TeacherSessionRow> {
+  const now = input.now ?? new Date();
+  const note = input.note.trim();
+  if (note.length > VISIT_NOTE_MAX) {
+    throw new VisitNoteError(
+      `A note can be up to ${VISIT_NOTE_MAX} characters.`,
+      400
+    );
+  }
+
+  const { data: found, error: readError } = await db
+    .from('teacher_sessions')
+    .select('id, teacher_id, session_end')
+    .eq('id', input.sessionId)
+    .maybeSingle();
+  if (readError) {
+    throw new Error(`Could not read the visit: ${readError.message}`);
+  }
+  const session = found as {
+    id: string;
+    teacher_id: string;
+    session_end: string | null;
+  } | null;
+  if (!session || !input.teacherIds.includes(session.teacher_id)) {
+    throw new VisitNoteError('Visit not found.', 404);
+  }
+  if (!session.session_end) {
+    throw new VisitNoteError('End the visit before adding a note.', 409);
+  }
+  const endedAt = new Date(session.session_end).getTime();
+  if (now.getTime() - endedAt > VISIT_NOTE_WINDOW_HOURS * 3600 * 1000) {
+    throw new VisitNoteError(
+      `Notes can only be added within ${VISIT_NOTE_WINDOW_HOURS} hours of the visit.`,
+      409
+    );
+  }
+
+  const { data, error } = await db
+    .from('teacher_sessions')
+    .update({
+      visit_note: note || null,
+      visit_note_updated_at: now.toISOString(),
+    })
+    .eq('id', session.id)
+    .select('*')
+    .maybeSingle();
+  if (error || !data) {
+    throw new Error(
+      `Could not save the note: ${error?.message ?? 'no row returned'}`
+    );
+  }
+  return data as TeacherSessionRow;
+}

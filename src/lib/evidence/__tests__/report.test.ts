@@ -180,3 +180,45 @@ describe('evidenceCsv', () => {
     expect(row).toContain('"Visit code"');
   });
 });
+
+describe('tutor notes on each visit', () => {
+  const base = {
+    child: { id: 'c-1', name: 'Aisha' },
+    month: '2026-12',
+    notes: [],
+    plannedHoursPerWeek: null,
+    now: new Date('2026-12-20T12:00:00Z'),
+  };
+
+  it('shows the note and marks one saved more than an hour later', () => {
+    const report = buildEvidenceReport({
+      ...base,
+      visits: [
+        visit({
+          id: 'a',
+          visitNote: ' Fractions. ',
+          visitNoteUpdatedAt: '2026-12-09T14:30:00Z',
+        }),
+        visit({
+          id: 'b',
+          startedAt: '2026-12-10T13:00:00Z',
+          endedAt: '2026-12-10T14:00:00Z',
+          visitNote: 'Reading',
+          visitNoteUpdatedAt: '2026-12-11T09:00:00Z',
+        }),
+        visit({ id: 'c', startedAt: '2026-12-11T13:00:00Z' }),
+      ],
+    });
+    const byId = Object.fromEntries(report.visits.map(v => [v.id, v]));
+    expect(byId.a).toMatchObject({
+      visitNote: 'Fractions.',
+      visitNoteLate: false,
+    });
+    expect(byId.b).toMatchObject({ visitNote: 'Reading', visitNoteLate: true });
+    expect(byId.c).toMatchObject({ visitNote: null, visitNoteLate: false });
+
+    const csv = evidenceCsv(report);
+    expect(csv.split('\r\n')[0]).toContain('"Tutor\'s note on the visit"');
+    expect(csv).toContain('"Reading","Yes"');
+  });
+});

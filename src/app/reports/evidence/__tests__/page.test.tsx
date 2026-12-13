@@ -78,7 +78,7 @@ describe('Monthly visit report page', () => {
     expect(screen.getByText(/lasted under 2 minutes/)).toBeInTheDocument();
     expect(screen.getByText('Agreed by parent')).toBeInTheDocument();
     expect(
-      screen.getByText('Notes for the day: Maths – Fractions')
+      screen.getByText('Lesson notes for the day: Maths – Fractions')
     ).toBeInTheDocument();
     expect(screen.getByText('Mid-visit check: Passed')).toBeInTheDocument();
     expect(
