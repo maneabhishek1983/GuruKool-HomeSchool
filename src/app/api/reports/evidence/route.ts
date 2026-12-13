@@ -102,9 +102,8 @@ export const GET = requireParentOrAdmin(
 
     const { data: sessionRows, error: sessionError } = await db
       .from('teacher_sessions')
-      .select(
-        'id, teacher_id, session_start, session_end, duration_minutes, verification_method'
-      )
+      // '*' so the report still works before migration 028 adds visit_note.
+      .select('*')
       .eq('student_id', studentId)
       .gte('session_start', from.toISOString())
       .lt('session_start', to.toISOString())
@@ -123,6 +122,8 @@ export const GET = requireParentOrAdmin(
       session_end: string | null;
       duration_minutes: number | null;
       verification_method: string | null;
+      visit_note?: string | null;
+      visit_note_updated_at?: string | null;
     }>;
 
     const teacherIds = [
@@ -175,6 +176,8 @@ export const GET = requireParentOrAdmin(
           (h?.client_response as VisitInput['parentResponse']) ?? null,
         parentQuestion: (h?.client_question as string | null) ?? null,
         midCheck: (h?.mid_check_status as VisitInput['midCheck']) ?? null,
+        visitNote: s.visit_note ?? null,
+        visitNoteUpdatedAt: s.visit_note_updated_at ?? null,
       };
     });
 

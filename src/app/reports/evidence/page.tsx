@@ -56,7 +56,9 @@ function EvidenceReportPage() {
     let cancelled = false;
     (async () => {
       const res = await apiFetch('/api/reports/evidence');
-      if (cancelled) {return;}
+      if (cancelled) {
+        return;
+      }
       if (res.status === 401) {
         setLoad({
           state: 'error',
@@ -89,7 +91,9 @@ function EvidenceReportPage() {
   const query = useCallback(
     (extra = '') => {
       const q = new URLSearchParams({ studentId: childId, month });
-      if (planned.trim()) {q.set('plannedHours', planned.trim());}
+      if (planned.trim()) {
+        q.set('plannedHours', planned.trim());
+      }
       return `/api/reports/evidence?${q.toString()}${extra}`;
     },
     [childId, month, planned]
@@ -97,12 +101,16 @@ function EvidenceReportPage() {
 
   // The report itself
   useEffect(() => {
-    if (!childId || !month) {return;}
+    if (!childId || !month) {
+      return;
+    }
     let cancelled = false;
     setLoad({ state: 'loading' });
     const t = setTimeout(async () => {
       const res = await apiFetch(query());
-      if (cancelled) {return;}
+      if (cancelled) {
+        return;
+      }
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as {
           error?: string;
@@ -126,7 +134,9 @@ function EvidenceReportPage() {
     setDownloading(true);
     try {
       const res = await apiFetch(query('&format=csv'));
-      if (!res.ok) {throw new Error('csv');}
+      if (!res.ok) {
+        throw new Error('csv');
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -506,11 +516,23 @@ function ReportDocument({ report }: { report: EvidenceReport }) {
                 <tr className="break-inside-avoid border-b border-gk-hairline">
                   <td />
                   <td colSpan={5} className="pb-2 pt-1 text-xs text-gk-muted">
-                    {v.dayNotes ? (
-                      <>Notes for the day: {v.dayNotes}</>
+                    {v.visitNote ? (
+                      <span className="block text-gk-ink">
+                        Tutor&rsquo;s note: {v.visitNote}
+                        {v.visitNoteLate && (
+                          <span className="text-gk-muted"> (added later)</span>
+                        )}
+                      </span>
                     ) : (
-                      'No lesson notes for this day.'
+                      !v.open && (
+                        <span className="block">No note from the tutor.</span>
+                      )
                     )}
+                    {v.dayNotes ? (
+                      <span className="block">
+                        Lesson notes for the day: {v.dayNotes}
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               </tbody>
@@ -525,7 +547,9 @@ function ReportDocument({ report }: { report: EvidenceReport }) {
           tutor checks in and out on GuruKool, by the method shown.
           &ldquo;Agreed by parent&rdquo; means the parent confirmed the visit in
           the app; &ldquo;Not asked&rdquo; means the visit used a method without
-          a parent confirmation. Lesson notes are written by the tutor and
+          a parent confirmation. The tutor&rsquo;s note is written for each
+          visit, up to 48 hours after it ends; &ldquo;added later&rdquo; means
+          it was saved more than an hour after the visit. Lesson notes are
           recorded per day, so visits on the same day share them. Times are UK
           time. {finished.length} finished visit
           {finished.length === 1 ? '' : 's'} counted.

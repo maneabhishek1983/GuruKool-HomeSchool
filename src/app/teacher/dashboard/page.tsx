@@ -18,6 +18,7 @@ const FaceCheckIn = React.lazy(
 );
 import { GlassStatCard } from '@/components/layouts/LiquidLearningLayout';
 import TeacherDashboardHero from '@/components/teacher/TeacherDashboardHero';
+import { VisitNotePrompt } from '@/components/teacher/VisitNotePrompt';
 import { WorkerHandshake } from '@/components/handshake/WorkerHandshake';
 import { HANDSHAKE_ON } from '@/components/handshake/api';
 import { useTabParam } from '@/lib/useTabParam';
@@ -87,6 +88,9 @@ export default function TeacherDashboard() {
   );
 
   const [statsError, setStatsError] = useState(false);
+  // Bumped after every stats reload (which follows each check-out), so the
+  // visit-note prompt picks up the visit that just ended.
+  const [noteRefresh, setNoteRefresh] = useState(0);
   const statsInFlight = useRef(false);
 
   // Keyed on the id: the user object is replaced on every token refresh,
@@ -113,6 +117,7 @@ export default function TeacherDashboard() {
   }, [canUseFaceRecognition]);
 
   const loadDashboardStats = async () => {
+    setNoteRefresh(n => n + 1);
     if (!user?.id) {
       return;
     }
@@ -194,6 +199,13 @@ export default function TeacherDashboard() {
             onCheckIn={() => setActiveTab('checkin')}
             onViewSchedule={() => setActiveTab('sessions')}
             className="mb-8"
+          />
+        )}
+
+        {(activeTab === 'overview' || activeTab === 'checkin') && (
+          <VisitNotePrompt
+            refreshKey={noteRefresh}
+            className="mx-auto mb-8 max-w-2xl"
           />
         )}
 

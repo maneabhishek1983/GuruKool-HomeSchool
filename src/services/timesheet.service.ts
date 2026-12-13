@@ -17,6 +17,8 @@ export interface TimesheetEntry {
     address?: string;
   };
   notes?: string;
+  /** The tutor's own note about the visit (migration 028). */
+  visit_note?: string | null;
   qr_code_id: string;
   status: 'checked_in' | 'checked_out';
   created_at: string;

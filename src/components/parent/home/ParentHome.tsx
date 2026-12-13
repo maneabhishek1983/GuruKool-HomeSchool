@@ -366,21 +366,24 @@ function RecentUpdates({
             const comment = done.find(a =>
               a.observations?.trim()
             )?.observations;
-            const summary = sheet
-              ? [
-                  done.length > 0
-                    ? `${done.length} ${done.length === 1 ? 'activity' : 'activities'}: ${done
-                        .slice(0, 3)
-                        .map(a => a.activityName)
-                        .join(', ')}${done.length > 3 ? '…' : ''}`
-                    : sheet.title,
-                  comment ? `“${comment}”` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' – ')
-              : v.status === 'checked_in'
-                ? 'Lesson in progress'
-                : 'No lesson notes for this visit yet';
+            const tutorNote = v.visit_note?.trim();
+            const summary = tutorNote
+              ? `${tutor}: “${tutorNote}”`
+              : sheet
+                ? [
+                    done.length > 0
+                      ? `${done.length} ${done.length === 1 ? 'activity' : 'activities'}: ${done
+                          .slice(0, 3)
+                          .map(a => a.activityName)
+                          .join(', ')}${done.length > 3 ? '…' : ''}`
+                      : sheet.title,
+                    comment ? `“${comment}”` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' – ')
+                : v.status === 'checked_in'
+                  ? 'Lesson in progress'
+                  : 'No lesson notes for this visit yet';
             const live = v.status === 'checked_in';
             return (
               <li
@@ -409,7 +412,7 @@ function RecentUpdates({
                       {!live && ` · ${formatMinutes(visitMinutes(v))}`}
                     </span>
                     <span
-                      className={`mt-1 line-clamp-1 text-[13px] ${sheet ? 'text-slate-600' : 'text-gk-subtle'}`}
+                      className={`mt-1 line-clamp-1 text-[13px] ${sheet || tutorNote ? 'text-slate-600' : 'text-gk-subtle'}`}
                     >
                       {summary}
                     </span>

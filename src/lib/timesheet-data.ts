@@ -40,6 +40,8 @@ export interface TimesheetLine {
   verificationMethod: string;
   locationVerified: boolean;
   notes: string;
+  /** The tutor's own note about the visit (migration 028), or null. */
+  visitNote: string | null;
   /** Hourly rate applied, or null when it could not be determined. */
   rate: number | null;
   currency: string | null;
@@ -288,6 +290,7 @@ export async function loadTimesheet(
     method: string;
     locationVerified: boolean;
     notes: string;
+    visitNote: string | null;
   }): TimesheetLine => {
     const closed = input.checkOut !== null;
     let minutes = input.durationMinutes;
@@ -332,6 +335,7 @@ export async function loadTimesheet(
       verificationMethod: input.method,
       locationVerified: input.locationVerified,
       notes: input.notes,
+      visitNote: input.visitNote,
       rate: picked?.rate ?? null,
       currency: picked?.currency ?? null,
       amount: picked && hours !== null ? round2(hours * picked.rate) : null,
@@ -360,6 +364,7 @@ export async function loadTimesheet(
         method: (row.verification_method as string | null) ?? 'qr_code',
         locationVerified: row.location_verified === true,
         notes: (row.notes as string | null) ?? '',
+        visitNote: (row.visit_note as string | null | undefined) ?? null,
       })
     );
   }
@@ -390,6 +395,7 @@ export async function loadTimesheet(
         method: 'qr_code',
         locationVerified: false,
         notes: (row.notes as string | null) ?? '',
+        visitNote: null,
       })
     );
   }

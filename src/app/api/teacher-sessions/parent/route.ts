@@ -50,6 +50,7 @@ export const GET = requireParentOrAdmin(
         verification_method: entry.verificationMethod,
         location_verified: entry.locationVerified,
         notes: entry.notes,
+        visit_note: entry.visitNote,
         rate: entry.rate,
         currency: entry.currency,
         amount: entry.amount,
