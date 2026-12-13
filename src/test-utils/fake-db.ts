@@ -77,6 +77,10 @@ class Query implements PromiseLike<Result<Row[] | Row | null>> {
     this.filters.push(row => (row[column] as string | number) <= value);
     return this;
   }
+  lt(column: string, value: string | number) {
+    this.filters.push(row => (row[column] as string | number) < value);
+    return this;
+  }
   order(column: string, options?: { ascending?: boolean }) {
     this.sort = { column, ascending: options?.ascending ?? true };
     return this;

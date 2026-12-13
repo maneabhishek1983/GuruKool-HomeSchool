@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
+  FileText,
   ChevronDown,
   MoreHorizontal,
   NotebookPen,
@@ -39,10 +41,12 @@ interface ChildCardProps {
 /** Edit and remove, kept behind a ••• button so remove is never one stray tap. */
 function CardMenu({
   name,
+  studentId,
   onEdit,
   onDelete,
 }: {
   name: string;
+  studentId: string;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -94,6 +98,14 @@ function CardMenu({
             <Pencil size={16} strokeWidth={STROKE} aria-hidden="true" />
             Edit profile
           </button>
+          <Link
+            role="menuitem"
+            href={`/reports/evidence?child=${studentId}`}
+            className={`${item} text-gk-ink hover:bg-slate-100`}
+          >
+            <FileText size={16} strokeWidth={STROKE} aria-hidden="true" />
+            Monthly visit report
+          </Link>
           <button
             type="button"
             role="menuitem"
@@ -172,7 +184,12 @@ export default function ChildCard({
             {student.academicStandard?.name ?? student.grade}
           </p>
         </div>
-        <CardMenu name={student.name} onEdit={onEdit} onDelete={onDelete} />
+        <CardMenu
+          name={student.name}
+          studentId={student.id}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
       </div>
 
       {/* 2. Inset metric strip */}
