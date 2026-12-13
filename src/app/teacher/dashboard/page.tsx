@@ -19,6 +19,7 @@ const FaceCheckIn = React.lazy(
 import { GlassStatCard } from '@/components/layouts/LiquidLearningLayout';
 import TeacherDashboardHero from '@/components/teacher/TeacherDashboardHero';
 import { VisitNotePrompt } from '@/components/teacher/VisitNotePrompt';
+import { ForgottenVisitPrompt } from '@/components/teacher/ForgottenVisitPrompt';
 import { WorkerHandshake } from '@/components/handshake/WorkerHandshake';
 import { HANDSHAKE_ON } from '@/components/handshake/api';
 import { useTabParam } from '@/lib/useTabParam';
@@ -199,6 +200,14 @@ export default function TeacherDashboard() {
             onCheckIn={() => setActiveTab('checkin')}
             onViewSchedule={() => setActiveTab('sessions')}
             className="mb-8"
+          />
+        )}
+
+        {(activeTab === 'overview' || activeTab === 'checkin') && (
+          <ForgottenVisitPrompt
+            refreshKey={noteRefresh}
+            onEnded={() => void loadDashboardStats()}
+            className="mx-auto mb-8 max-w-2xl"
           />
         )}
 

@@ -1,3 +1,4 @@
+import { isForgottenVisit } from '@/lib/visits/forgotten';
 /** "1 h 34 min", "45 min", "0 min". */
 export function formatMinutes(total: number): string {
   const minutes = Math.max(0, Math.round(total));
@@ -51,6 +52,10 @@ export function visitMinutes(
 ): number {
   if (typeof visit.duration_minutes === 'number' && visit.check_out_time) {
     return visit.duration_minutes;
+  }
+  // A visit nobody ended is not delivered time; count it once it is ended.
+  if (isForgottenVisit(visit, now)) {
+    return 0;
   }
   const start = new Date(visit.check_in_time).getTime();
   const end = visit.check_out_time

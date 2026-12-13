@@ -34,12 +34,10 @@ describe('AddTutorDialog', () => {
   });
 
   it('shows why a save failed', async () => {
-    const onCreate = jest
-      .fn()
-      .mockResolvedValue({
-        ok: false,
-        error: 'You have already added a tutor with this email.',
-      });
+    const onCreate = jest.fn().mockResolvedValue({
+      ok: false,
+      error: 'You have already added a tutor with this email.',
+    });
     render(<AddTutorDialog onCreate={onCreate} onClose={jest.fn()} />);
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Add tutor' }));

@@ -160,7 +160,8 @@ export default function TeacherCreationForm({
 
     // Strict validation for rates
     if (!formData.rates.length) {
-      newErrors.rates = 'Please add at least one rate by selecting a subject and rate amount';
+      newErrors.rates =
+        'Please add at least one rate by selecting a subject and rate amount';
     } else {
       // Validate each rate
       const invalidRates = formData.rates.filter(
@@ -248,12 +249,15 @@ export default function TeacherCreationForm({
                 onChange={e =>
                   setFormData(prev => ({ ...prev, name: e.target.value }))
                 }
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${errors.name ? 'border-red-500' : 'border-gray-300'
-                  }`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${
+                  errors.name ? 'border-red-500' : 'border-gray-300'
+                }`}
                 placeholder="Enter teacher's full name"
               />
               {errors.name && (
-                <p data-error="true" className="text-red-500 text-xs mt-1">{errors.name}</p>
+                <p data-error="true" className="text-red-500 text-xs mt-1">
+                  {errors.name}
+                </p>
               )}
             </div>
 
@@ -271,12 +275,15 @@ export default function TeacherCreationForm({
                 onChange={e =>
                   setFormData(prev => ({ ...prev, email: e.target.value }))
                 }
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${errors.email ? 'border-red-500' : 'border-gray-300'
-                  }`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${
+                  errors.email ? 'border-red-500' : 'border-gray-300'
+                }`}
                 placeholder="Enter teacher's email"
               />
               {errors.email && (
-                <p data-error="true" className="text-red-500 text-xs mt-1">{errors.email}</p>
+                <p data-error="true" className="text-red-500 text-xs mt-1">
+                  {errors.email}
+                </p>
               )}
             </div>
 
@@ -315,12 +322,15 @@ export default function TeacherCreationForm({
                 onChange={e =>
                   setFormData(prev => ({ ...prev, experience: e.target.value }))
                 }
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${errors.experience ? 'border-red-500' : 'border-gray-300'
-                  }`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${
+                  errors.experience ? 'border-red-500' : 'border-gray-300'
+                }`}
                 placeholder="Years of experience"
               />
               {errors.experience && (
-                <p data-error="true" className="text-red-500 text-xs mt-1">{errors.experience}</p>
+                <p data-error="true" className="text-red-500 text-xs mt-1">
+                  {errors.experience}
+                </p>
               )}
             </div>
 
@@ -332,7 +342,12 @@ export default function TeacherCreationForm({
                 onChange={rates => setFormData(prev => ({ ...prev, rates }))}
               />
               {errors.rates && (
-                <p data-error="true" className="text-red-500 text-xs mt-1 font-medium bg-red-50 p-2 rounded">{errors.rates}</p>
+                <p
+                  data-error="true"
+                  className="text-red-500 text-xs mt-1 font-medium bg-red-50 p-2 rounded"
+                >
+                  {errors.rates}
+                </p>
               )}
               {formData.subjects.length === 0 && (
                 <p className="text-amber-600 text-sm mt-2">
@@ -358,12 +373,15 @@ export default function TeacherCreationForm({
                     location: { ...prev.location, address: e.target.value },
                   }))
                 }
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${errors.address ? 'border-red-500' : 'border-gray-300'
-                  }`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white ${
+                  errors.address ? 'border-red-500' : 'border-gray-300'
+                }`}
                 placeholder="Enter address"
               />
               {errors.address && (
-                <p data-error="true" className="text-red-500 text-xs mt-1">{errors.address}</p>
+                <p data-error="true" className="text-red-500 text-xs mt-1">
+                  {errors.address}
+                </p>
               )}
             </div>
           </div>
@@ -390,7 +408,9 @@ export default function TeacherCreationForm({
               ))}
             </div>
             {errors.subjects && (
-              <p data-error="true" className="text-red-500 text-xs mt-1">{errors.subjects}</p>
+              <p data-error="true" className="text-red-500 text-xs mt-1">
+                {errors.subjects}
+              </p>
             )}
           </div>
 
@@ -520,8 +540,17 @@ export default function TeacherCreationForm({
             <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-4">
               <div className="flex">
                 <div className="flex-shrink-0">
-                  <svg className="h-5 w-5 text-red-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                  <svg
+                    className="h-5 w-5 text-red-400"
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                      clipRule="evenodd"
+                    />
                   </svg>
                 </div>
                 <div className="ml-3">

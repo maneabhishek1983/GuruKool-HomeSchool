@@ -8,47 +8,13 @@ import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { StudentProfile, TeacherProfile } from '@/types';
 import { SectionTitle } from '@/components/layouts/LiquidLearningLayout';
 import { apiFetch } from '@/lib/api-client';
+import { EndVisitForm } from '@/components/parent/EndVisitForm';
 
 /** Extra fields the sessions API adds to each timesheet entry. */
 type SessionEntry = TimesheetEntry & {
   student_name?: string;
   teacher_name?: string;
 };
-
-/** `YYYY-MM-DDTHH:mm` in local time, the format datetime-local inputs use. */
-function toLocalInputValue(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-const MAX_SESSION_HOURS = 24;
-
-/**
- * Suggested end time for a forgotten session: now if the session started
- * recently, otherwise one hour after check-in, so a session left open for
- * days is not billed for days by default.
- */
-function defaultEndTime(checkInTime: string): Date {
-  const start = new Date(checkInTime).getTime();
-  const now = Date.now();
-  return now - start <= 12 * 60 * 60 * 1000
-    ? new Date(now)
-    : new Date(start + 60 * 60 * 1000);
-}
-
-function describeLength(checkInTime: string, endValue: string): string {
-  const minutes = Math.round(
-    (new Date(endValue).getTime() - new Date(checkInTime).getTime()) / 60000
-  );
-  if (!Number.isFinite(minutes) || minutes <= 0) {
-    return 'The end time must be after the check-in.';
-  }
-  if (minutes > MAX_SESSION_HOURS * 60) {
-    return `That is longer than ${MAX_SESSION_HOURS} hours. Enter the time the teacher actually left.`;
-  }
-  const hours = Math.floor(minutes / 60);
-  return `This records ${hours > 0 ? `${hours}h ` : ''}${minutes % 60}m.`;
-}
 
 /**
  * Lets a parent close a session the teacher forgot to check out of, by
@@ -64,97 +30,29 @@ function EndSessionControl({
   onEnded: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [value, setValue] = useState(() =>
-    toLocalInputValue(defaultEndTime(checkInTime))
-  );
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async () => {
-    const endedAt = new Date(value);
-    if (Number.isNaN(endedAt.getTime())) {
-      setError('Enter a valid date and time.');
-      return;
-    }
-    setIsSaving(true);
-    setError(null);
-    try {
-      const response = await apiFetch(`/api/teacher-sessions/${sessionId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endedAt: endedAt.toISOString() }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(
-          data.message || data.error || 'Could not end the session'
-        );
-      }
-      setIsOpen(false);
-      onEnded();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Could not end the session'
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   if (!isOpen) {
     return (
       <button
         type="button"
-        onClick={() => {
-          setValue(toLocalInputValue(defaultEndTime(checkInTime)));
-          setError(null);
-          setIsOpen(true);
-        }}
+        onClick={() => setIsOpen(true)}
         className="px-2 py-0.5 text-xs font-medium text-sky-700 border border-sky-200 rounded-full hover:bg-sky-50"
       >
         End session
       </button>
     );
   }
-
   return (
-    <div className="col-span-6 mt-2 flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
-      <label className="text-xs text-slate-700">
-        <span className="block mb-1 font-medium">
-          When did the teacher leave?
-        </span>
-        <input
-          type="datetime-local"
-          value={value}
-          min={toLocalInputValue(new Date(checkInTime))}
-          max={toLocalInputValue(new Date())}
-          onChange={event => setValue(event.target.value)}
-          className="rounded border border-slate-300 px-2 py-1 text-sm"
-        />
-      </label>
-      <p className="w-full text-xs text-slate-600">
-        {describeLength(checkInTime, value)}
-      </p>
-      <button
-        type="button"
-        onClick={save}
-        disabled={isSaving}
-        className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-60"
-      >
-        {isSaving ? 'Saving…' : 'Save'}
-      </button>
-      <button
-        type="button"
-        onClick={() => setIsOpen(false)}
-        className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100"
-      >
-        Cancel
-      </button>
-      {error && (
-        <p role="alert" className="w-full text-xs text-red-700">
-          {error}
-        </p>
-      )}
+    <div className="col-span-6 mt-2">
+      <EndVisitForm
+        compact
+        sessionId={sessionId}
+        checkInTime={checkInTime}
+        onEnded={() => {
+          setIsOpen(false);
+          onEnded();
+        }}
+        onCancel={() => setIsOpen(false)}
+      />
     </div>
   );
 }

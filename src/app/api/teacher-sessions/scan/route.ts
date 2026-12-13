@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isForgottenVisit } from '@/lib/visits/forgotten';
 import { withRateLimit } from '@/lib/api-security';
 import { requireTeacherOrAdmin } from '@/lib/auth-middleware';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
@@ -219,6 +220,19 @@ export const POST = withRateLimit({
               error: 'Wrong QR code',
               message:
                 'Your active session is with a different family. Scan their QR code to check out.',
+            },
+            { status: 409 }
+          );
+        }
+        // A visit open for six hours or more was not checked out of at the
+        // time. Scanning now would record every hour since, so the tutor
+        // enters when they left instead.
+        if (isForgottenVisit({ check_in_time: open.session_start })) {
+          return NextResponse.json(
+            {
+              error: 'Visit never ended',
+              message:
+                'This visit started more than six hours ago and was never ended. Enter the time you left on your home screen instead of scanning now.',
             },
             { status: 409 }
           );

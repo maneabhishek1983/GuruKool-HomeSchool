@@ -16,6 +16,8 @@ import { visitSummaryMessage, whatsappShareUrl } from '@/lib/whatsapp';
 import type { StudentProfile, TeacherProfile } from '@/types';
 import type { TimesheetEntry } from '@/services/timesheet.service';
 import { ProviderSharing } from './ProviderSharing';
+import { ForgottenVisits } from './ForgottenVisits';
+import { isForgottenVisit } from '@/lib/visits/forgotten';
 import { apiFetch } from '@/lib/api-client';
 import { ACTIVITY_GROUPS } from '@/lib/activity-options';
 import {
@@ -36,6 +38,8 @@ interface ParentHomeProps {
   onAssignTeachers: () => void;
   /** Opens a child's lesson notes. */
   onOpenNotes?: (student: StudentProfile) => void;
+  /** Reloads the visits, for example after a forgotten one is ended. */
+  onVisitsChanged?: () => void;
   /** The children workspace, shown between the summary and the updates. */
   children?: React.ReactNode;
 }
@@ -383,9 +387,13 @@ function RecentUpdates({
                     .filter(Boolean)
                     .join(' – ')
                 : v.status === 'checked_in'
-                  ? 'Lesson in progress'
+                  ? isForgottenVisit(v)
+                    ? 'Never ended – enter when the tutor left'
+                    : 'Lesson in progress'
                   : 'No lesson notes for this visit yet';
-            const live = v.status === 'checked_in';
+            const neverEnded = isForgottenVisit(v);
+            const live = v.status === 'checked_in' && !neverEnded;
+            const endedByParent = (v.notes ?? '').includes('Ended by parent');
             return (
               <li
                 key={v.id}
@@ -410,7 +418,9 @@ function RecentUpdates({
                     </span>
                     <span className="tabular block text-xs text-gk-subtle">
                       {tutor} · {formatDay(v.check_in_time)}
-                      {!live && ` · ${formatMinutes(visitMinutes(v))}`}
+                      {!live &&
+                        !neverEnded &&
+                        ` · ${formatMinutes(visitMinutes(v))}`}
                     </span>
                     <span
                       className={`mt-1 line-clamp-1 text-[13px] ${sheet || tutorNote ? 'text-slate-600' : 'text-gk-subtle'}`}
@@ -418,7 +428,15 @@ function RecentUpdates({
                       {summary}
                     </span>
                   </span>
-                  {live ? (
+                  {neverEnded ? (
+                    <span className="hidden flex-none items-center rounded-full bg-gk-err-bg px-2.5 py-1 text-xs font-semibold text-gk-err-fg sm:inline-flex">
+                      Not ended
+                    </span>
+                  ) : endedByParent ? (
+                    <span className="hidden flex-none items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-gk-muted sm:inline-flex">
+                      Ended by you
+                    </span>
+                  ) : live ? (
                     <span className="hidden flex-none items-center gap-1.5 rounded-full bg-gk-ochre-tint px-2.5 py-1 text-xs font-semibold text-gk-wait-fg sm:inline-flex">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gk-ochre motion-reduce:animate-none" />
                       In progress
@@ -489,6 +507,7 @@ export default function ParentHome({
   onAddTeacher,
   onAssignTeachers,
   onOpenNotes,
+  onVisitsChanged,
   children,
 }: ParentHomeProps) {
   const [now, setNow] = useState(() => Date.now());
@@ -498,7 +517,10 @@ export default function ParentHome({
   }, []);
   const sheets = useLessonSheets(students);
 
-  const live = sessions.filter(s => s.status === 'checked_in');
+  const forgotten = sessions.filter(s => isForgottenVisit(s, now));
+  const live = sessions.filter(
+    s => s.status === 'checked_in' && !isForgottenVisit(s, now)
+  );
   const weekStart = startOfWeek(new Date(now)).getTime();
   const thisWeek = sessions.filter(
     s => new Date(s.check_in_time).getTime() >= weekStart
@@ -533,6 +555,15 @@ export default function ParentHome({
 
   // What the parent should look at, most urgent first.
   const actions: NextAction[] = [];
+  forgotten.forEach(v =>
+    actions.push({
+      kind: 'todo',
+      text: `${nameOf(teachers, v.teacher_id) ?? 'A tutor'}’s visit with ${
+        nameOf(students, v.student_id)?.split(' ')[0] ?? 'your child'
+      } on ${formatDay(v.check_in_time)} was never ended`,
+      cta: { label: 'Set the end time', href: '#forgotten-visits' },
+    })
+  );
   live.forEach(v =>
     actions.push({
       kind: 'live',
@@ -604,7 +635,7 @@ export default function ParentHome({
     text:
       thisWeek.length === 0
         ? 'No visits yet this week.'
-        : `All ${completedThisWeek.length} ${completedThisWeek.length === 1 ? 'visit' : 'visits'} verified this week.`,
+        : `All ${completedThisWeek.length} ${completedThisWeek.length === 1 ? 'visit' : 'visits'} this week ended and recorded.`,
   };
 
   const steps = [
@@ -637,6 +668,15 @@ export default function ParentHome({
         visits={thisWeek}
         action={primary}
         moreCount={Math.max(0, actions.length - 1)}
+      />
+
+      <ForgottenVisits
+        visits={forgotten}
+        tutorName={v => nameOf(teachers, v.teacher_id) ?? 'Your tutor'}
+        childName={v =>
+          nameOf(students, v.student_id)?.split(' ')[0] ?? 'your child'
+        }
+        {...(onVisitsChanged ? { onChanged: onVisitsChanged } : {})}
       />
 
       <ProviderSharing />
