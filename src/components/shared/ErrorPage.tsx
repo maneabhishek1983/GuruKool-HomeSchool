@@ -263,7 +263,7 @@ export default function ErrorPage({
           </p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link
-              href="/contact-admin"
+              href="/contact"
               className="text-blue-600 dark:text-blue-400 hover:underline"
             >
               Contact Support
