@@ -13,6 +13,7 @@ import {
   ENTERED_BY_LABEL,
 } from '@/lib/evidence/report';
 import type { SharedParts } from '@/lib/provider/scopes';
+import { termOfMonth } from '@/lib/terms';
 
 const STROKE = 1.75;
 
@@ -257,6 +258,16 @@ function EvidenceReportPage() {
             />
           </label>
           <div className="flex gap-2">
+            <Link
+              href={`/reports/term?${new URLSearchParams({
+                ...(providerId ? { provider: providerId } : {}),
+                ...(childId ? { child: childId } : {}),
+                ...(month ? { term: termOfMonth(month) } : {}),
+              }).toString()}`}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 font-semibold text-gk-ink hover:bg-slate-50"
+            >
+              Term summary
+            </Link>
             <button
               type="button"
               onClick={() => window.print()}

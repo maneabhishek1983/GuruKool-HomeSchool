@@ -62,6 +62,7 @@ const members = require('@/app/api/provider/members/route');
 const parent = require('@/app/api/parent/providers/route');
 const evidence = require('@/app/api/reports/evidence/route');
 const updates = require('@/app/api/parent/education-updates/route');
+const termApi = require('@/app/api/reports/term/route');
 
 const req = (url: string, init?: { method: string; body?: unknown }) =>
   new NextRequest(`http://localhost${url}`, {
@@ -226,6 +227,73 @@ describe('council sharing choices (migration 031)', () => {
       })
     );
     expect(foreign.status).toBe(404);
+  });
+});
+
+describe('term summary access', () => {
+  it('follows the same sharing and logs the council opening it', async () => {
+    const pid = await setUpCouncil();
+    db.rows('teacher_sessions').push({
+      id: 's-1',
+      teacher_id: 't-1',
+      student_id: KID_A,
+      parent_id: 'parent-1',
+      session_start: '2026-10-06T13:00:00Z',
+      session_end: '2026-10-06T14:00:00Z',
+      duration_minutes: 60,
+    });
+    db.rows('teachers').push({ id: 't-1', name: 'Ms Patel' });
+    db.rows('data_sheets').push({
+      student_id: KID_A,
+      date: '2026-10-06',
+      title: 'Maths',
+      activities: [],
+      notes: null,
+    });
+
+    // The parent sees everything.
+    who = PARENT;
+    let res = await termApi.GET(
+      req(`/api/reports/term?studentId=${KID_A}&term=Autumn%202026`)
+    );
+    expect(res.status).toBe(200);
+    let body = await res.json();
+    expect(body.summary.totals.minutes).toBe(60);
+    expect(body.summary.subjects).toEqual([{ subject: 'Maths', days: 1 }]);
+
+    // A stranger sees nothing; the council only once shared.
+    who = OFFICER;
+    await provider.GET(req('/api/provider'));
+    res = await termApi.GET(
+      req(`/api/reports/term?studentId=${KID_A}&term=Autumn%202026`)
+    );
+    expect(res.status).toBe(404);
+
+    who = PARENT;
+    await parent.POST(
+      req('/api/parent/providers', {
+        method: 'POST',
+        body: { action: 'share', providerId: pid, studentIds: [KID_A] },
+      })
+    );
+    who = OFFICER;
+    body = await (
+      await termApi.GET(
+        req(`/api/reports/term?studentId=${KID_A}&term=Autumn%202026`)
+      )
+    ).json();
+    expect(body.summary.totals.minutes).toBe(60);
+    expect(body.summary.byTutor).toEqual([
+      { tutor: 'Ms Patel', visits: 1, minutes: 60 },
+    ]);
+    expect(body.summary.subjects).toEqual([]);
+    expect(db.rows('provider_access_log')).toHaveLength(1);
+
+    // A bad term is refused.
+    res = await termApi.GET(
+      req(`/api/reports/term?studentId=${KID_A}&term=Winter%202026`)
+    );
+    expect(res.status).toBe(400);
   });
 });
 

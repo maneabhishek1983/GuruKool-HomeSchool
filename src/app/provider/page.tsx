@@ -294,6 +294,12 @@ function ProviderView({
                         />
                         Monthly report
                       </Link>
+                      <Link
+                        href={`/reports/term?provider=${provider.id}&child=${c.studentId}`}
+                        className="ml-2 inline-flex min-h-[40px] items-center whitespace-nowrap rounded-lg border border-gk-line px-3 text-sm font-semibold text-gk-ink hover:bg-gk-sage-tint"
+                      >
+                        Term summary
+                      </Link>
                     </td>
                   </tr>
                 ))}
