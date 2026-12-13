@@ -13,6 +13,7 @@ import {
   isActive,
   type ShellArea,
 } from './nav';
+import { ProviderLink } from './ProviderLink';
 import { LiveLessonBar } from './LiveLessonBar';
 import { TimesheetService } from '@/services/timesheet.service';
 import {
@@ -221,6 +222,7 @@ export function AppShell({
           })}
         </nav>
         <div className="mt-auto pt-3">
+          <ProviderLink userId={user?.id} />
           {area === 'parent' && user?.id && <TermSummary userId={user.id} />}
           <AccountMenu area={area} variant="card" />
         </div>
@@ -233,6 +235,7 @@ export function AppShell({
       </header>
 
       <main className="pb-24 lg:pb-0 lg:pl-60">
+        <ProviderLink userId={user?.id} variant="bar" />
         <LiveLessonBar area={area} userId={user?.id} />
         {children}
       </main>

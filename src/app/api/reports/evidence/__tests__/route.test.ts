@@ -12,7 +12,7 @@ jest.mock('@/lib/supabase-server', () => ({
   getSupabaseAdmin: () => db,
 }));
 jest.mock('@/lib/auth-middleware', () => ({
-  requireParentOrAdmin:
+  requireAuth:
     (handler: (req: NextRequest, ctx: unknown) => Promise<Response>) =>
     (req: NextRequest) =>
       handler(req, {

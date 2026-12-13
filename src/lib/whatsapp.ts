@@ -60,3 +60,13 @@ export function visitSummaryMessage(visit: {
     visit.startedAt
   )}–${clock(visit.endedAt)} (${length}). Recorded in GuruKool.`;
 }
+
+export function providerRequestMessage(
+  providerName: string,
+  parentEmail: string
+): string {
+  return [
+    `Hello, ${providerName} uses GuruKool to record tutor visits.`,
+    `Please sign in at https://www.gurukool.co.uk/login with ${parentEmail} and choose which children's visit records to share with us. You can stop sharing at any time.`,
+  ].join('\n\n');
+}

@@ -46,6 +46,8 @@ function EvidenceReportPage() {
   const params = useSearchParams();
   const [children, setChildren] = useState<Child[] | null>(null);
   const [childId, setChildId] = useState(params.get('child') ?? '');
+  // Provider staff open the report from /provider with ?provider=<id>.
+  const providerId = params.get('provider');
   const [month, setMonth] = useState(params.get('month') ?? thisMonth());
   const [planned, setPlanned] = useState(params.get('planned') ?? '');
   const [load, setLoad] = useState<Load>({ state: 'idle' });
@@ -55,14 +57,18 @@ function EvidenceReportPage() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await apiFetch('/api/reports/evidence');
+      const res = await apiFetch(
+        providerId
+          ? `/api/reports/evidence?providerId=${encodeURIComponent(providerId)}`
+          : '/api/reports/evidence'
+      );
       if (cancelled) {
         return;
       }
       if (res.status === 401) {
         setLoad({
           state: 'error',
-          message: 'Sign in as a parent to see this report.',
+          message: 'Sign in to see this report.',
           signedOut: true,
         });
         setChildren([]);
@@ -86,7 +92,7 @@ function EvidenceReportPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [providerId]);
 
   const query = useCallback(
     (extra = '') => {
@@ -166,7 +172,7 @@ function EvidenceReportPage() {
       <div className="border-b border-gk-hairline bg-white print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-end gap-4 px-5 py-4">
           <Link
-            href="/parent/dashboard"
+            href={providerId ? '/provider' : '/parent/dashboard'}
             className="mr-auto inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-gk-brand"
           >
             <ArrowLeft size={18} strokeWidth={STROKE} aria-hidden="true" />
@@ -259,7 +265,9 @@ function EvidenceReportPage() {
 
         {children?.length === 0 && load.state !== 'error' && (
           <p className="rounded-xl bg-white p-6 text-gk-muted">
-            Add a child first; their visits will appear here.
+            {providerId
+              ? 'No family has shared a child with you yet.'
+              : 'Add a child first; their visits will appear here.'}
           </p>
         )}
 

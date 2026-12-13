@@ -5,13 +5,15 @@ import { useAuthContext } from '@/lib/authContext';
 import { apiFetch } from '@/lib/api-client';
 import { useTabParam } from '@/lib/useTabParam';
 import { VisitTimeline } from '@/components/admin/VisitTimeline';
+import { ProvidersPanel } from '@/components/admin/ProvidersPanel';
 
-type TabId = 'overview' | 'users' | 'visits';
-const ADMIN_TABS = ['overview', 'users', 'visits'] as const;
+type TabId = 'overview' | 'users' | 'visits' | 'providers';
+const ADMIN_TABS = ['overview', 'users', 'visits', 'providers'] as const;
 const ADMIN_TITLES: Record<TabId, string> = {
   overview: 'Overview',
   users: 'Users',
   visits: 'Visits',
+  providers: 'Providers',
 };
 
 interface Overview {
@@ -60,8 +62,9 @@ const day = (iso: string | null) =>
     : '–';
 /**
  * The operator's view: real counts, every account and the latest visits.
- * Read only. Accounts are never created here: parents sign up themselves and
- * tutors join from a family's invitation.
+ * Accounts are never created here: parents sign up themselves and tutors
+ * join from a family's invitation. The one thing set up here is a provider
+ * and its owner's email (migration 029).
  */
 export default function AdminDashboard() {
   const { user } = useAuthContext();
@@ -183,6 +186,8 @@ export default function AdminDashboard() {
       {data && activeTab === 'visits' && (
         <VisitsSection visits={data.recentVisits} />
       )}
+
+      {activeTab === 'providers' && <ProvidersPanel />}
     </div>
   );
 }
