@@ -34,7 +34,7 @@ export const GET = requireParent(async (_request, { user }) => {
   const db = getSupabaseAdmin() as unknown as SupabaseClient;
   const email = normEmail(user.email);
 
-  const [requestsRes, linksRes, childrenRes] = await Promise.all([
+  const [requestsRes, linksRes, childrenRes, providersRes] = await Promise.all([
     email
       ? db
           .from('provider_family_requests')
@@ -48,6 +48,8 @@ export const GET = requireParent(async (_request, { user }) => {
       .eq('parent_id', user.id)
       .is('revoked_at', null),
     db.from('students').select('id, name').eq('parent_id', user.id),
+    // Councils a parent can choose from (migration 030; empty before it).
+    db.from('providers').select('*').eq('kind', 'council').order('name'),
   ]);
 
   const requests = (requestsRes.data ?? []) as Array<{
@@ -65,14 +67,44 @@ export const GET = requireParent(async (_request, { user }) => {
     id: string;
     name: string;
   }>;
+  const childName = new Map(children.map(c => [c.id, c.name]));
+  const councils = (
+    (providersRes.error ? [] : (providersRes.data ?? [])) as Array<{
+      id: string;
+      name: string;
+    }>
+  ).map(c => ({ id: c.id, name: c.name }));
+
+  // Who opened this family's records, newest first.
+  const { data: views, error: viewsError } = children.length
+    ? await db
+        .from('provider_access_log')
+        .select(
+          'provider_id, student_id, viewer_email, action, month, viewed_at'
+        )
+        .in(
+          'student_id',
+          children.map(c => c.id)
+        )
+        .order('viewed_at', { ascending: false })
+        .limit(20)
+    : { data: [], error: null };
+  const viewRows = (viewsError ? [] : (views ?? [])) as Array<{
+    provider_id: string;
+    student_id: string;
+    viewer_email: string | null;
+    action: string;
+    month: string | null;
+    viewed_at: string;
+  }>;
+
   const names = await providerNames(db, [
     ...new Set([
       ...requests.map(r => r.provider_id),
       ...links.map(l => l.provider_id),
+      ...viewRows.map(v => v.provider_id),
     ]),
   ]);
-  const childName = new Map(children.map(c => [c.id, c.name]));
-
   return NextResponse.json(
     {
       children,
@@ -89,10 +121,75 @@ export const GET = requireParent(async (_request, { user }) => {
           childName: childName.get(l.student_id) as string,
           since: l.granted_at,
         })),
+      councils,
+      views: viewRows
+        .filter(v => childName.has(v.student_id))
+        .map(v => ({
+          providerName: names.get(v.provider_id) ?? 'A provider',
+          childName: childName.get(v.student_id) as string,
+          viewer: v.viewer_email,
+          action: v.action,
+          month: v.month,
+          at: v.viewed_at,
+        })),
     },
     { headers: noStore }
   );
 });
+
+/**
+ * Share these children (all the parent's own) with a provider or council.
+ * Children already shared are left as they are.
+ */
+async function grantChildren(
+  db: SupabaseClient,
+  parentId: string,
+  providerId: string,
+  studentIds: string[],
+  requestId: string | null,
+  now: string
+): Promise<NextResponse> {
+  const { data: own } = await db
+    .from('students')
+    .select('id')
+    .eq('parent_id', parentId)
+    .in('id', studentIds);
+  const ownIds = ((own ?? []) as Array<{ id: string }>).map(s => s.id);
+  if (ownIds.length !== new Set(studentIds).size) {
+    return NextResponse.json(
+      { error: 'Choose only your own children.' },
+      { status: 400 }
+    );
+  }
+  const { data: live } = await db
+    .from('provider_children')
+    .select('student_id')
+    .eq('provider_id', providerId)
+    .in('student_id', ownIds)
+    .is('revoked_at', null);
+  const already = new Set(
+    ((live ?? []) as Array<{ student_id: string }>).map(l => l.student_id)
+  );
+  const rows = ownIds
+    .filter(id => !already.has(id))
+    .map(id => ({
+      provider_id: providerId,
+      student_id: id,
+      parent_id: parentId,
+      request_id: requestId,
+      granted_at: now,
+    }));
+  if (rows.length) {
+    const { error } = await db.from('provider_children').insert(rows);
+    if (error) {
+      return NextResponse.json(
+        { error: 'Could not save your choice. Try again.' },
+        { status: 500 }
+      );
+    }
+  }
+  return NextResponse.json({ success: true });
+}
 
 const actionSchema = z.discriminatedUnion('action', [
   z.object({
@@ -102,6 +199,11 @@ const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('decline'), requestId: z.string().uuid() }),
   z.object({ action: z.literal('revoke'), linkId: z.string().uuid() }),
+  z.object({
+    action: z.literal('share'),
+    providerId: z.string().uuid(),
+    studentIds: z.array(z.string().uuid()).min(1).max(20),
+  }),
 ]);
 
 /**
@@ -109,6 +211,8 @@ const actionSchema = z.discriminatedUnion('action', [
  *   { action: 'accept', requestId, studentIds }  share these children
  *   { action: 'decline', requestId }
  *   { action: 'revoke', linkId }                 stop sharing one child
+ *   { action: 'share', providerId, studentIds }  share with a council the
+ *                                                parent chose (no request)
  */
 export const POST = withRateLimit({
   keyPrefix: 'api:parent:providers',
@@ -143,6 +247,29 @@ export const POST = withRateLimit({
       return NextResponse.json({ success: true });
     }
 
+    if (body.action === 'share') {
+      const { data: council } = await db
+        .from('providers')
+        .select('*')
+        .eq('id', body.providerId)
+        .maybeSingle();
+      if (!council || (council as { kind?: string }).kind !== 'council') {
+        return NextResponse.json(
+          { error: 'Council not found.' },
+          { status: 404 }
+        );
+      }
+      const granted = await grantChildren(
+        db,
+        user.id,
+        body.providerId,
+        body.studentIds,
+        null,
+        now
+      );
+      return granted;
+    }
+
     const { data: req } = await db
       .from('provider_family_requests')
       .select('id, provider_id, parent_email, status')
@@ -166,44 +293,16 @@ export const POST = withRateLimit({
     }
 
     if (body.action === 'accept') {
-      const { data: own } = await db
-        .from('students')
-        .select('id')
-        .eq('parent_id', user.id)
-        .in('id', body.studentIds);
-      const ownIds = ((own ?? []) as Array<{ id: string }>).map(s => s.id);
-      if (ownIds.length !== new Set(body.studentIds).size) {
-        return NextResponse.json(
-          { error: 'Choose only your own children.' },
-          { status: 400 }
-        );
-      }
-      const { data: live } = await db
-        .from('provider_children')
-        .select('student_id')
-        .eq('provider_id', found.provider_id)
-        .in('student_id', ownIds)
-        .is('revoked_at', null);
-      const already = new Set(
-        ((live ?? []) as Array<{ student_id: string }>).map(l => l.student_id)
+      const granted = await grantChildren(
+        db,
+        user.id,
+        found.provider_id,
+        body.studentIds,
+        found.id,
+        now
       );
-      const rows = ownIds
-        .filter(id => !already.has(id))
-        .map(id => ({
-          provider_id: found.provider_id,
-          student_id: id,
-          parent_id: user.id,
-          request_id: found.id,
-          granted_at: now,
-        }));
-      if (rows.length) {
-        const { error } = await db.from('provider_children').insert(rows);
-        if (error) {
-          return NextResponse.json(
-            { error: 'Could not save your choice. Try again.' },
-            { status: 500 }
-          );
-        }
+      if (granted.status !== 200) {
+        return granted;
       }
     }
 

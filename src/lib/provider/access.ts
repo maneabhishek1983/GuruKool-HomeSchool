@@ -15,10 +15,36 @@ import type { AuthIdentity } from '@/lib/teacher-context';
  * policies, so these checks are the only way in.
  */
 
+export type ProviderKind = 'provider' | 'council';
+
 export interface Membership {
   providerId: string;
   providerName: string;
   role: 'owner' | 'staff';
+  /** 'council' for a local authority (migration 030); else 'provider'. */
+  kind: ProviderKind;
+}
+
+/** The part of an email address after the @, lower-case. */
+export function emailDomain(email: string): string {
+  return normEmail(email).split('@')[1] ?? '';
+}
+
+/**
+ * Council staff must use the council's own domain, or a subdomain of it,
+ * so a parent cannot be led to share with someone posing as the council.
+ */
+export function emailMatchesDomain(email: string, domain: string): boolean {
+  const d = emailDomain(email);
+  const want = domain.trim().toLowerCase();
+  return !!want && (d === want || d.endsWith(`.${want}`));
+}
+
+interface ProviderRow {
+  id: string;
+  name: string;
+  kind?: string | null;
+  email_domain?: string | null;
 }
 
 export function normEmail(email: string | null | undefined): string {
@@ -69,23 +95,37 @@ export async function getMemberships(
     return [];
   }
   const ids = [...new Set(rows.map(r => r.provider_id))];
+  // '*' so this keeps working before migration 030 adds kind/email_domain.
   const { data: providers } = await db
     .from('providers')
-    .select('id, name')
+    .select('*')
     .in('id', ids);
-  const nameById = new Map(
-    ((providers ?? []) as Array<{ id: string; name: string }>).map(p => [
-      p.id,
-      p.name,
-    ])
+  const byId = new Map(
+    ((providers ?? []) as ProviderRow[]).map(p => [p.id, p])
   );
-  return rows
-    .filter(r => nameById.has(r.provider_id))
-    .map(r => ({
-      providerId: r.provider_id,
-      providerName: nameById.get(r.provider_id) as string,
-      role: r.role === 'owner' ? 'owner' : 'staff',
-    }));
+  return rows.flatMap(r => {
+    const p = byId.get(r.provider_id);
+    if (!p) {
+      return [];
+    }
+    const kind: ProviderKind = p.kind === 'council' ? 'council' : 'provider';
+    // A council member whose address is not on the council's domain is
+    // never let in, even if a row exists.
+    if (
+      kind === 'council' &&
+      !emailMatchesDomain(r.email, p.email_domain ?? '')
+    ) {
+      return [];
+    }
+    return [
+      {
+        providerId: r.provider_id,
+        providerName: p.name,
+        role: r.role === 'owner' ? ('owner' as const) : ('staff' as const),
+        kind,
+      },
+    ];
+  });
 }
 
 interface MemberRow {
@@ -128,21 +168,64 @@ export async function liveChildLinks(
   }>;
 }
 
+/**
+ * The membership through which this person may see this child now, or
+ * null. Used to allow a report and to record who opened it.
+ */
+export async function providerAccessFor(
+  db: SupabaseClient,
+  identity: AuthIdentity,
+  studentId: string
+): Promise<Membership | null> {
+  const memberships = await getMemberships(db, identity);
+  if (memberships.length === 0) {
+    return null;
+  }
+  const links = await liveChildLinks(
+    db,
+    memberships.map(m => m.providerId)
+  );
+  const link = links.find(l => l.student_id === studentId);
+  return link
+    ? (memberships.find(m => m.providerId === link.provider_id) ?? null)
+    : null;
+}
+
 /** Whether this person may see this child through a provider. */
 export async function providerCanSeeChild(
   db: SupabaseClient,
   identity: AuthIdentity,
   studentId: string
 ): Promise<boolean> {
-  const memberships = await getMemberships(db, identity);
-  if (memberships.length === 0) {
-    return false;
+  return !!(await providerAccessFor(db, identity, studentId));
+}
+
+/**
+ * Record that provider or council staff opened a child's records. The
+ * parent sees these. Never fails the request it records.
+ */
+export async function logAccess(
+  db: SupabaseClient,
+  entry: {
+    providerId: string;
+    studentId: string;
+    viewer: AuthIdentity;
+    action: 'report' | 'csv';
+    month: string | null;
   }
-  const links = await liveChildLinks(
-    db,
-    memberships.map(m => m.providerId)
-  );
-  return links.some(l => l.student_id === studentId);
+): Promise<void> {
+  try {
+    await db.from('provider_access_log').insert({
+      provider_id: entry.providerId,
+      student_id: entry.studentId,
+      viewer_user_id: entry.viewer.id,
+      viewer_email: normEmail(entry.viewer.email) || null,
+      action: entry.action,
+      month: entry.month,
+    });
+  } catch {
+    // Logging must not block the report; the table may not exist yet.
+  }
 }
 
 /**

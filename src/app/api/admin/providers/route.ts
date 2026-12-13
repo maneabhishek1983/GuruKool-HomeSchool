@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth-middleware';
 import { withRateLimit } from '@/lib/api-security';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { isEmail, normEmail } from '@/lib/provider/access';
+import { emailMatchesDomain, isEmail, normEmail } from '@/lib/provider/access';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -13,10 +13,8 @@ export const fetchCache = 'force-no-store';
 export const GET = requireAdmin(async () => {
   const db = getSupabaseAdmin() as unknown as SupabaseClient;
   const [providers, members, children] = await Promise.all([
-    db
-      .from('providers')
-      .select('id, name, contact_email, created_at')
-      .order('created_at', { ascending: false }),
+    // '*' so this works before migration 030 adds kind/email_domain.
+    db.from('providers').select('*').order('created_at', { ascending: false }),
     db.from('provider_members').select('provider_id, email, role, user_id'),
     db.from('provider_children').select('provider_id').is('revoked_at', null),
   ]);
@@ -40,10 +38,14 @@ export const GET = requireAdmin(async () => {
         name: string;
         contact_email: string | null;
         created_at: string;
+        kind?: string | null;
+        email_domain?: string | null;
       }>
     ).map(p => ({
       id: p.id,
       name: p.name,
+      kind: p.kind === 'council' ? 'council' : 'provider',
+      emailDomain: p.email_domain ?? null,
       contactEmail: p.contact_email,
       createdAt: p.created_at,
       members: memberRows
@@ -58,6 +60,8 @@ const createSchema = z.object({
   name: z.string().trim().min(2).max(120),
   ownerEmail: z.string().trim().max(254),
   contactEmail: z.string().trim().max(254).optional(),
+  kind: z.enum(['provider', 'council']).default('provider'),
+  emailDomain: z.string().trim().max(253).optional(),
 });
 
 /** POST /api/admin/providers { name, ownerEmail, contactEmail? } */
@@ -86,6 +90,28 @@ export const POST = withRateLimit({
       );
     }
 
+    const kind = parsed.data.kind;
+    const domain = (parsed.data.emailDomain ?? '')
+      .toLowerCase()
+      .replace(/^@/, '');
+    if (kind === 'council') {
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) {
+        return NextResponse.json(
+          {
+            error:
+              "Enter the council's email domain, for example reading.gov.uk.",
+          },
+          { status: 400 }
+        );
+      }
+      if (!emailMatchesDomain(ownerEmail, domain)) {
+        return NextResponse.json(
+          { error: `The owner's email must end in @${domain}.` },
+          { status: 400 }
+        );
+      }
+    }
+
     const db = getSupabaseAdmin() as unknown as SupabaseClient;
     const { data: provider, error } = await db
       .from('providers')
@@ -93,6 +119,7 @@ export const POST = withRateLimit({
         name: parsed.data.name,
         contact_email: contactEmail,
         created_by: user.id,
+        ...(kind === 'council' ? { kind, email_domain: domain } : {}),
       })
       .select('id, name')
       .single();

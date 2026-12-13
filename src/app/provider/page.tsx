@@ -29,7 +29,12 @@ interface ChildRow {
 }
 interface ProviderHome {
   memberships: Membership[];
-  provider: { id: string; name: string; role: 'owner' | 'staff' } | null;
+  provider: {
+    id: string;
+    name: string;
+    role: 'owner' | 'staff';
+    kind?: 'provider' | 'council';
+  } | null;
   month?: string;
   children?: ChildRow[];
   requests?: Array<{ id: string; parentEmail: string; requestedAt: string }>;
@@ -92,7 +97,9 @@ export default function ProviderPage() {
       <header className="border-b border-gk-hairline bg-white">
         <div className="mx-auto flex max-w-5xl items-center gap-4 px-5 py-4">
           <Wordmark />
-          <span className="text-sm text-gk-muted">Provider</span>
+          <span className="text-sm text-gk-muted">
+            {home?.provider?.kind === 'council' ? 'Council' : 'Provider'}
+          </span>
           <Link
             href={homeFor(user?.role)}
             className="ml-auto inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-gk-brand"
@@ -189,6 +196,12 @@ function ProviderView({
           <h1 className="font-display text-3xl font-semibold">
             {provider.name}
           </h1>
+          {provider.kind === 'council' && (
+            <p className="mt-1 text-sm text-gk-muted">
+              Council access. Families choose what to share and can see each
+              time you open a report.
+            </p>
+          )}
           <p className="mt-1 text-gk-muted">
             {children.length === 0
               ? 'No family has shared a child with you yet.'
