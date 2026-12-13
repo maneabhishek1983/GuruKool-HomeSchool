@@ -3,6 +3,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireAuth } from '@/lib/auth-middleware';
 import { termOfMonth } from '@/lib/terms';
 import {
+  SCOPES,
+  redactReport,
+  sharedParts,
+  type Scope,
+} from '@/lib/provider/scopes';
+import {
   liveChildLinks,
   logAccess,
   providerAccessFor,
@@ -252,7 +258,7 @@ export const GET = requireAuth(
         : [],
     }));
 
-    const report = buildEvidenceReport({
+    const fullReport = buildEvidenceReport({
       child: {
         id: (child as { id: string }).id,
         name: (child as { name: string }).name,
@@ -263,6 +269,12 @@ export const GET = requireAuth(
       plannedHoursPerWeek: plannedHours,
     });
 
+    // Provider and council staff get only what the parent chose to share
+    // (migration 031). The parent and admins see everything.
+    const scopes: Scope[] = viaProvider ? viaProvider.scopes : [...SCOPES];
+    const shared = sharedParts(scopes);
+    const report = viaProvider ? redactReport(fullReport, scopes) : fullReport;
+
     // The parent's own account of this term (migration 030), if written.
     const term = termOfMonth(month);
     const { data: updateRow, error: updateError } = await db
@@ -272,7 +284,7 @@ export const GET = requireAuth(
       .eq('term', term)
       .maybeSingle();
     const parentUpdate =
-      !updateError && updateRow
+      shared.parentUpdate && !updateError && updateRow
         ? {
             term,
             body: (updateRow as { body: string }).body,
@@ -281,6 +293,12 @@ export const GET = requireAuth(
         : null;
 
     const isCsv = params.get('format') === 'csv';
+    if (isCsv && !shared.download) {
+      return NextResponse.json(
+        { error: 'The family has not shared a download of these records.' },
+        { status: 403, headers: noStore }
+      );
+    }
     if (viaProvider) {
       await logAccess(db, {
         providerId: viaProvider.providerId,
@@ -309,6 +327,7 @@ export const GET = requireAuth(
         parentUpdate,
         // What this viewer may do: only the child's parent writes the update.
         canWriteUpdate: ownsChild && user.role === 'parent',
+        shared,
         viewer: viaProvider
           ? { kind: viaProvider.kind, name: viaProvider.providerName }
           : null,

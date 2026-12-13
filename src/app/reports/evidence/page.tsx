@@ -12,6 +12,7 @@ import {
   type EvidenceReport,
   ENTERED_BY_LABEL,
 } from '@/lib/evidence/report';
+import type { SharedParts } from '@/lib/provider/scopes';
 
 const STROKE = 1.75;
 
@@ -49,7 +50,27 @@ interface ReportExtras {
   parentUpdate: { term: string; body: string; updatedAt: string } | null;
   canWriteUpdate: boolean;
   viewer: { kind: 'provider' | 'council'; name: string } | null;
+  /** What the family shared with this viewer (migration 031). */
+  shared: SharedParts;
 }
+
+const ALL_SHARED: SharedParts = {
+  tutors: true,
+  verification: true,
+  tutorNotes: true,
+  lessonNotes: true,
+  parentUpdate: true,
+  download: true,
+};
+
+const NOT_SHARED_LABEL: Array<[keyof SharedParts, string]> = [
+  ['tutors', "tutors' names"],
+  ['verification', 'how visits were confirmed'],
+  ['tutorNotes', "tutors' notes"],
+  ['lessonNotes', 'lesson notes'],
+  ['parentUpdate', 'the term update'],
+  ['download', 'downloads'],
+];
 
 function EvidenceReportPage() {
   const params = useSearchParams();
@@ -147,6 +168,7 @@ function EvidenceReportPage() {
           parentUpdate: body.parentUpdate ?? null,
           canWriteUpdate: !!body.canWriteUpdate,
           viewer: body.viewer ?? null,
+          shared: body.shared ?? ALL_SHARED,
         },
       });
     }, 250);
@@ -244,15 +266,17 @@ function EvidenceReportPage() {
               <Printer size={18} strokeWidth={STROKE} aria-hidden="true" />
               Print or save PDF
             </button>
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={!report || downloading}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 font-semibold text-gk-ink hover:bg-slate-50 disabled:opacity-50"
-            >
-              <Download size={18} strokeWidth={STROKE} aria-hidden="true" />
-              CSV
-            </button>
+            {(load.state !== 'ready' || load.extras.shared.download) && (
+              <button
+                type="button"
+                onClick={downloadCsv}
+                disabled={!report || downloading}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 font-semibold text-gk-ink hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Download size={18} strokeWidth={STROKE} aria-hidden="true" />
+                CSV
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -295,6 +319,15 @@ function EvidenceReportPage() {
           <p className="mb-4 rounded-xl bg-gk-sage-tint p-4 text-sm text-gk-ink print:hidden">
             You&rsquo;re viewing this as {load.extras.viewer.name}. The family
             shared it with you and can see each time it is opened.
+            {(() => {
+              const shared = load.extras.shared;
+              const hidden = NOT_SHARED_LABEL.filter(([k]) => !shared[k]).map(
+                ([, label]) => label
+              );
+              return hidden.length > 0
+                ? ` They chose not to share ${hidden.join(', ')}.`
+                : '';
+            })()}
           </p>
         )}
         {report && (
@@ -599,7 +632,8 @@ function ReportDocument({
                         )}
                       </span>
                     ) : (
-                      !v.open && (
+                      !v.open &&
+                      (extras?.shared ?? ALL_SHARED).tutorNotes && (
                         <span className="block">No note from the tutor.</span>
                       )
                     )}
