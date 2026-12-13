@@ -51,3 +51,13 @@ describe('forgotten visits', () => {
     ).toMatch(/longer than 24 hours/);
   });
 });
+
+describe('whole minutes', () => {
+  it('ignores the seconds of the check-in', () => {
+    const end = defaultEndTime('2026-12-09T14:28:40Z', NOW);
+    expect(end.toISOString()).toBe('2026-12-09T15:28:00.000Z');
+    expect(describeLength('2026-12-09T14:28:40Z', end.toISOString())).toBe(
+      'This records 1h 0m.'
+    );
+  });
+});

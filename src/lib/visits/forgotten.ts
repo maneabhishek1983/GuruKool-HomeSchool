@@ -38,12 +38,20 @@ export function defaultEndTime(
   const start = new Date(checkInTime).getTime();
   return now - start <= FORGOTTEN_AFTER_MINUTES * 60 * 1000
     ? new Date(now)
-    : new Date(start + 60 * 60 * 1000);
+    : new Date(start - (start % 60000) + 60 * 60 * 1000);
+}
+
+/** Check-in time without its seconds, as the time box shows it. */
+function toMinute(iso: string): number {
+  const ms = new Date(iso).getTime();
+  return ms - (ms % 60000);
 }
 
 export function describeLength(checkInTime: string, endValue: string): string {
+  // The time box holds whole minutes, so compare whole minutes: a 14:28:40
+  // check-in and a 15:28 end is one hour, not 59 minutes.
   const minutes = Math.round(
-    (new Date(endValue).getTime() - new Date(checkInTime).getTime()) / 60000
+    (new Date(endValue).getTime() - toMinute(checkInTime)) / 60000
   );
   if (!Number.isFinite(minutes) || minutes <= 0) {
     return 'The end time must be after the check-in.';

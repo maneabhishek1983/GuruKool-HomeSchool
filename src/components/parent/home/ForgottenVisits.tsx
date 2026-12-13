@@ -54,7 +54,7 @@ export function ForgottenVisits({
             className="border-t border-gk-hairline pt-4 first:border-0 first:pt-0"
           >
             <p className="mb-2 text-[15px] font-semibold text-gk-ink">
-              {tutorName(v)} with {childName(v)}, checked in{' '}
+              {tutorName(v)} with {childName(v)}, checked in on{' '}
               {formatDay(v.check_in_time)} at{' '}
               {new Date(v.check_in_time).toLocaleTimeString('en-GB', {
                 hour: '2-digit',
