@@ -1,4 +1,5 @@
 import {
+  Building2,
   CalendarCheck,
   Clock,
   House,
@@ -55,6 +56,11 @@ export const NAV: Record<ShellArea, NavItem[]> = {
       label: 'Visits',
       href: '/admin/dashboard?tab=visits',
       icon: CalendarCheck,
+    },
+    {
+      label: 'Providers',
+      href: '/admin/dashboard?tab=providers',
+      icon: Building2,
     },
   ],
 };

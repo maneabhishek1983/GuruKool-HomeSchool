@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { requireParentOrAdmin } from '@/lib/auth-middleware';
+import { requireAuth } from '@/lib/auth-middleware';
+import {
+  liveChildLinks,
+  providerCanSeeChild,
+  resolveMembership,
+} from '@/lib/provider/access';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import {
   buildEvidenceReport,
@@ -33,9 +38,11 @@ function nextMonthStart(month: string): string {
  * is optional and is not stored.
  *
  * A parent sees only their own children; an admin may pass parentId.
+ * Provider staff (migration 029) pass providerId for the picker and see a
+ * child only while its parent has agreed to share with their provider.
  */
-export const GET = requireParentOrAdmin(
-  async (request: NextRequest, { user }) => {
+export const GET = requireAuth(
+  async (request: NextRequest, { user, authUser }) => {
     const params = new URL(request.url).searchParams;
     const db = getSupabaseAdmin() as unknown as SupabaseClient;
 
@@ -45,6 +52,38 @@ export const GET = requireParentOrAdmin(
         : user.id;
 
     const studentId = params.get('studentId');
+    const providerParam = params.get('providerId');
+
+    if (!studentId && providerParam) {
+      const { membership } = await resolveMembership(
+        db,
+        authUser,
+        providerParam
+      );
+      if (!membership) {
+        return NextResponse.json(
+          { error: 'Provider not found.' },
+          { status: 404, headers: noStore }
+        );
+      }
+      const links = await liveChildLinks(db, [membership.providerId]);
+      const ids = links.map(l => l.student_id);
+      const { data } = ids.length
+        ? await db
+            .from('students')
+            .select('id, name')
+            .in('id', ids)
+            .order('name')
+        : { data: [] };
+      return NextResponse.json({ children: data ?? [] }, { headers: noStore });
+    }
+
+    if (!studentId && user.role !== 'parent' && user.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'Forbidden' },
+        { status: 403, headers: noStore }
+      );
+    }
 
     if (!studentId) {
       const { data, error } = await db
@@ -91,7 +130,14 @@ export const GET = requireParentOrAdmin(
       .select('id, name, parent_id')
       .eq('id', studentId)
       .maybeSingle();
-    if (!child || (child as { parent_id: string }).parent_id !== parentId) {
+    const ownsChild =
+      !!child &&
+      (user.role === 'parent' || user.role === 'admin') &&
+      (child as { parent_id: string }).parent_id === parentId;
+    if (
+      !child ||
+      (!ownsChild && !(await providerCanSeeChild(db, authUser, studentId)))
+    ) {
       return NextResponse.json(
         { error: 'Child not found.' },
         { status: 404, headers: noStore }

@@ -1,7 +1,7 @@
 /**
  * A very small in-memory stand-in for the Supabase query builder, for unit
  * tests of server code. It supports only the calls our server modules make:
- * select / insert / update with eq, in, is, gte, lte, order, limit, single
+ * select / insert / update / delete with eq, in, is, gte, lte, order, limit, single
  * and maybeSingle. Not for production use.
  */
 
@@ -20,7 +20,7 @@ export interface FakeDbOptions {
 
 class Query implements PromiseLike<Result<Row[] | Row | null>> {
   private filters: Filter[] = [];
-  private mode: 'select' | 'insert' | 'update' = 'select';
+  private mode: 'select' | 'insert' | 'update' | 'delete' = 'select';
   private payload: Row | Row[] | null = null;
   private returning = false;
   private cardinality: 'none' | 'single' | 'maybe' = 'none';
@@ -41,6 +41,10 @@ class Query implements PromiseLike<Result<Row[] | Row | null>> {
   insert(payload: Row | Row[]) {
     this.mode = 'insert';
     this.payload = payload;
+    return this;
+  }
+  delete() {
+    this.mode = 'delete';
     return this;
   }
   update(payload: Row) {
@@ -135,6 +139,11 @@ class Query implements PromiseLike<Result<Row[] | Row | null>> {
           Object.assign(row, this.payload, {
             updated_at: new Date().toISOString(),
           });
+        }
+      } else if (this.mode === 'delete') {
+        affected = rows.filter(row => this.filters.every(f => f(row)));
+        for (const row of affected) {
+          rows.splice(rows.indexOf(row), 1);
         }
       } else {
         affected = rows.filter(row => this.filters.every(f => f(row)));

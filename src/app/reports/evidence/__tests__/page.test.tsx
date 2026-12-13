@@ -94,7 +94,7 @@ describe('Monthly visit report page', () => {
     });
     render(<Page />);
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('Sign in as a parent')
+      expect(screen.getByRole('alert')).toHaveTextContent('Sign in to see this report')
     );
   });
 });

@@ -15,6 +15,7 @@ import {
 import { visitSummaryMessage, whatsappShareUrl } from '@/lib/whatsapp';
 import type { StudentProfile, TeacherProfile } from '@/types';
 import type { TimesheetEntry } from '@/services/timesheet.service';
+import { ProviderSharing } from './ProviderSharing';
 import { apiFetch } from '@/lib/api-client';
 import { ACTIVITY_GROUPS } from '@/lib/activity-options';
 import {
@@ -637,6 +638,8 @@ export default function ParentHome({
         action={primary}
         moreCount={Math.max(0, actions.length - 1)}
       />
+
+      <ProviderSharing />
 
       {nextStep && (
         <section
