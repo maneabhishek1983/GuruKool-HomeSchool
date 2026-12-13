@@ -128,6 +128,107 @@ async function setUpCouncil() {
   return pid;
 }
 
+describe('council sharing choices (migration 031)', () => {
+  it('shares only what the parent chose, and lets them change it', async () => {
+    const pid = await setUpCouncil();
+    db.rows('data_sheets').push({
+      student_id: KID_A,
+      date: '2026-12-09',
+      title: 'Maths',
+      activities: [{ activityName: 'Fractions', completed: true }],
+      notes: null,
+    });
+    db.rows('teacher_sessions').push({
+      id: 's-1',
+      teacher_id: 't-1',
+      student_id: KID_A,
+      parent_id: 'parent-1',
+      session_start: '2026-12-09T13:00:00Z',
+      session_end: '2026-12-09T14:30:00Z',
+      duration_minutes: 90,
+      verification_method: 'qr_code',
+      visit_note: 'Fractions went well',
+    });
+
+    // Default for a council: tutors and the parent's update only.
+    who = PARENT;
+    await parent.POST(
+      req('/api/parent/providers', {
+        method: 'POST',
+        body: { action: 'share', providerId: pid, studentIds: [KID_A] },
+      })
+    );
+    const link = db.rows('provider_children')[0] as {
+      id: string;
+      scopes: string[];
+    };
+    expect(link.scopes).toEqual(['tutors', 'parent_update']);
+
+    who = OFFICER;
+    await provider.GET(req('/api/provider'));
+    let body = await (
+      await evidence.GET(
+        req(`/api/reports/evidence?studentId=${KID_A}&month=2026-12`)
+      )
+    ).json();
+    expect(body.shared).toMatchObject({
+      tutors: true,
+      lessonNotes: false,
+      download: false,
+    });
+    expect(JSON.stringify(body.report)).not.toContain('Fractions');
+    expect(body.report.totals.minutes).toBe(90);
+    const csv = await evidence.GET(
+      req(`/api/reports/evidence?studentId=${KID_A}&month=2026-12&format=csv`)
+    );
+    expect(csv.status).toBe(403);
+
+    // The parent adds lesson notes and downloads.
+    link.id = '77777777-7777-4777-8777-777777777777';
+    who = PARENT;
+    const changed = await parent.POST(
+      req('/api/parent/providers', {
+        method: 'POST',
+        body: {
+          action: 'scopes',
+          linkId: link.id,
+          scopes: ['tutors', 'lesson_notes', 'download', 'bogus'],
+        },
+      })
+    );
+    expect(changed.status).toBe(200);
+    expect(link.scopes).toEqual(['tutors', 'lesson_notes', 'download']);
+
+    who = OFFICER;
+    body = await (
+      await evidence.GET(
+        req(`/api/reports/evidence?studentId=${KID_A}&month=2026-12`)
+      )
+    ).json();
+    expect(JSON.stringify(body.report)).toContain('Fractions');
+    expect(JSON.stringify(body.report)).not.toContain('went well');
+    expect(
+      (
+        await evidence.GET(
+          req(
+            `/api/reports/evidence?studentId=${KID_A}&month=2026-12&format=csv`
+          )
+        )
+      ).status
+    ).toBe(200);
+
+    // Another parent cannot change it.
+    who = { id: 'parent-9', email: 'x@x.test', role: 'parent' };
+    const foreign = await parent.POST(
+      req('/api/parent/providers', {
+        method: 'POST',
+        body: { action: 'scopes', linkId: link.id, scopes: [] },
+      })
+    );
+    expect(foreign.status).toBe(404);
+  });
+});
+
 describe('council sharing', () => {
   it('runs from the parent sharing to the council reading the report', async () => {
     const pid = await setUpCouncil();

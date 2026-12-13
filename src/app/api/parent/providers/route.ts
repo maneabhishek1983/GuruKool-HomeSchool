@@ -5,6 +5,13 @@ import { requireParent } from '@/lib/auth-middleware';
 import { withRateLimit } from '@/lib/api-security';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { normEmail } from '@/lib/provider/access';
+import {
+  COUNCIL_DEFAULT,
+  PROVIDER_DEFAULT,
+  cleanScopes,
+  scopesOf,
+  type Scope,
+} from '@/lib/provider/scopes';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -44,7 +51,7 @@ export const GET = requireParent(async (_request, { user }) => {
       : Promise.resolve({ data: [], error: null }),
     db
       .from('provider_children')
-      .select('id, provider_id, student_id, granted_at')
+      .select('*')
       .eq('parent_id', user.id)
       .is('revoked_at', null),
     db.from('students').select('id, name').eq('parent_id', user.id),
@@ -62,18 +69,21 @@ export const GET = requireParent(async (_request, { user }) => {
     provider_id: string;
     student_id: string;
     granted_at: string;
+    scopes?: string[] | null;
   }>;
   const children = (childrenRes.data ?? []) as Array<{
     id: string;
     name: string;
   }>;
   const childName = new Map(children.map(c => [c.id, c.name]));
-  const councils = (
-    (providersRes.error ? [] : (providersRes.data ?? [])) as Array<{
-      id: string;
-      name: string;
-    }>
-  ).map(c => ({ id: c.id, name: c.name }));
+  const councilRows = (
+    providersRes.error ? [] : (providersRes.data ?? [])
+  ) as Array<{
+    id: string;
+    name: string;
+  }>;
+  const councils = councilRows.map(c => ({ id: c.id, name: c.name }));
+  const councilIds = new Set(councilRows.map(c => c.id));
 
   // Who opened this family's records, newest first.
   const { data: views, error: viewsError } = children.length
@@ -120,6 +130,8 @@ export const GET = requireParent(async (_request, { user }) => {
           providerName: names.get(l.provider_id) ?? 'A provider',
           childName: childName.get(l.student_id) as string,
           since: l.granted_at,
+          scopes: scopesOf(l),
+          isCouncil: councilIds.has(l.provider_id),
         })),
       councils,
       views: viewRows
@@ -147,7 +159,8 @@ async function grantChildren(
   providerId: string,
   studentIds: string[],
   requestId: string | null,
-  now: string
+  now: string,
+  scopes: Scope[]
 ): Promise<NextResponse> {
   const { data: own } = await db
     .from('students')
@@ -180,7 +193,13 @@ async function grantChildren(
       granted_at: now,
     }));
   if (rows.length) {
-    const { error } = await db.from('provider_children').insert(rows);
+    let { error } = await db
+      .from('provider_children')
+      .insert(rows.map(r => ({ ...r, scopes })));
+    // Before migration 031 there is no scopes column: share without it.
+    if (error && /scopes/.test(error.message ?? '')) {
+      ({ error } = await db.from('provider_children').insert(rows));
+    }
     if (error) {
       return NextResponse.json(
         { error: 'Could not save your choice. Try again.' },
@@ -203,6 +222,12 @@ const actionSchema = z.discriminatedUnion('action', [
     action: z.literal('share'),
     providerId: z.string().uuid(),
     studentIds: z.array(z.string().uuid()).min(1).max(20),
+    scopes: z.array(z.string()).max(10).optional(),
+  }),
+  z.object({
+    action: z.literal('scopes'),
+    linkId: z.string().uuid(),
+    scopes: z.array(z.string()).max(10),
   }),
 ]);
 
@@ -211,8 +236,11 @@ const actionSchema = z.discriminatedUnion('action', [
  *   { action: 'accept', requestId, studentIds }  share these children
  *   { action: 'decline', requestId }
  *   { action: 'revoke', linkId }                 stop sharing one child
- *   { action: 'share', providerId, studentIds }  share with a council the
+ *   { action: 'share', providerId, studentIds, scopes? }
+ *                                                share with a council the
  *                                                parent chose (no request)
+ *   { action: 'scopes', linkId, scopes }         change what one share
+ *                                                includes (migration 031)
  */
 export const POST = withRateLimit({
   keyPrefix: 'api:parent:providers',
@@ -247,6 +275,27 @@ export const POST = withRateLimit({
       return NextResponse.json({ success: true });
     }
 
+    if (body.action === 'scopes') {
+      const { data, error } = await db
+        .from('provider_children')
+        .update({ scopes: cleanScopes(body.scopes), scopes_updated_at: now })
+        .eq('id', body.linkId)
+        .eq('parent_id', user.id)
+        .is('revoked_at', null)
+        .select('id')
+        .maybeSingle();
+      if (error) {
+        return NextResponse.json(
+          { error: 'Choosing what to share is not available yet.' },
+          { status: 503 }
+        );
+      }
+      if (!data) {
+        return NextResponse.json({ error: 'Not found.' }, { status: 404 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
     if (body.action === 'share') {
       const { data: council } = await db
         .from('providers')
@@ -265,7 +314,8 @@ export const POST = withRateLimit({
         body.providerId,
         body.studentIds,
         null,
-        now
+        now,
+        body.scopes ? cleanScopes(body.scopes) : COUNCIL_DEFAULT
       );
       return granted;
     }
@@ -299,7 +349,8 @@ export const POST = withRateLimit({
         found.provider_id,
         body.studentIds,
         found.id,
-        now
+        now,
+        PROVIDER_DEFAULT
       );
       if (granted.status !== 200) {
         return granted;

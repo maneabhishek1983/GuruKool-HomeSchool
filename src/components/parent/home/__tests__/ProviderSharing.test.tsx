@@ -111,6 +111,8 @@ describe('ProviderSharing with councils', () => {
       action: 'share',
       providerId: 'c1',
       studentIds: ['k1'],
+      // The council default: tutors' names and the parent's update.
+      scopes: ['tutors', 'parent_update'],
     });
   });
 });

@@ -1,6 +1,7 @@
 import '@/lib/server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuthIdentity } from '@/lib/teacher-context';
+import { scopesOf, type Scope } from '@/lib/provider/scopes';
 
 /**
  * Who may see what in a provider account (migration 029).
@@ -146,14 +147,16 @@ export async function liveChildLinks(
     student_id: string;
     parent_id: string;
     granted_at: string;
+    scopes?: string[] | null;
   }>
 > {
   if (providerIds.length === 0) {
     return [];
   }
+  // '*' so scopes (migration 031) come back when they exist.
   const { data, error } = await db
     .from('provider_children')
-    .select('id, provider_id, student_id, parent_id, granted_at')
+    .select('*')
     .in('provider_id', providerIds)
     .is('revoked_at', null);
   if (error) {
@@ -165,6 +168,7 @@ export async function liveChildLinks(
     student_id: string;
     parent_id: string;
     granted_at: string;
+    scopes?: string[] | null;
   }>;
 }
 
@@ -176,7 +180,7 @@ export async function providerAccessFor(
   db: SupabaseClient,
   identity: AuthIdentity,
   studentId: string
-): Promise<Membership | null> {
+): Promise<(Membership & { scopes: Scope[] }) | null> {
   const memberships = await getMemberships(db, identity);
   if (memberships.length === 0) {
     return null;
@@ -186,9 +190,10 @@ export async function providerAccessFor(
     memberships.map(m => m.providerId)
   );
   const link = links.find(l => l.student_id === studentId);
-  return link
-    ? (memberships.find(m => m.providerId === link.provider_id) ?? null)
-    : null;
+  const membership = link
+    ? memberships.find(m => m.providerId === link.provider_id)
+    : undefined;
+  return membership && link ? { ...membership, scopes: scopesOf(link) } : null;
 }
 
 /** Whether this person may see this child through a provider. */
