@@ -4,7 +4,12 @@ import { z } from 'zod';
 import { requireAuth } from '@/lib/auth-middleware';
 import { withRateLimit } from '@/lib/api-security';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { isEmail, normEmail, resolveMembership } from '@/lib/provider/access';
+import {
+  emailMatchesDomain,
+  isEmail,
+  normEmail,
+  resolveMembership,
+} from '@/lib/provider/access';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -45,6 +50,25 @@ export const POST = withRateLimit({
         { error: 'Only the account owner can add staff.' },
         { status: 403 }
       );
+    }
+    if (membership.kind === 'council') {
+      const { data: p } = await db
+        .from('providers')
+        .select('*')
+        .eq('id', membership.providerId)
+        .maybeSingle();
+      const domain = (p as { email_domain?: string | null } | null)
+        ?.email_domain;
+      if (!domain || !emailMatchesDomain(email, domain)) {
+        return NextResponse.json(
+          {
+            error: domain
+              ? `Council staff must use an @${domain} address.`
+              : 'This council has no email domain set.',
+          },
+          { status: 400 }
+        );
+      }
     }
     const { data: existing } = await db
       .from('provider_members')

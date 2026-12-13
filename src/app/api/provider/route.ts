@@ -108,6 +108,7 @@ export const GET = requireAuth(async (request: NextRequest, { authUser }) => {
         id: membership.providerId,
         name: membership.providerName,
         role: membership.role,
+        kind: membership.kind,
       },
       month,
       children,

@@ -66,3 +66,51 @@ describe('ProviderSharing', () => {
     });
   });
 });
+
+describe('ProviderSharing with councils', () => {
+  beforeEach(() => apiFetch.mockReset());
+
+  it('shares chosen children with the council the parent picks', async () => {
+    const base = {
+      children: [{ id: 'k1', name: 'Aisha' }],
+      requests: [],
+      sharing: [],
+      councils: [{ id: 'c1', name: 'Reading Borough Council' }],
+      views: [
+        {
+          providerName: 'Reading Borough Council',
+          childName: 'Aisha',
+          viewer: 'ehe@reading.gov.uk',
+          action: 'report',
+          month: '2026-12',
+          at: '2026-12-12T10:00:00Z',
+        },
+      ],
+    };
+    apiFetch
+      .mockReturnValueOnce(ok(base))
+      .mockReturnValueOnce(ok({ success: true }))
+      .mockReturnValueOnce(ok(base));
+    render(<ProviderSharing />);
+    expect(
+      await screen.findByText('Share with your council')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/opened Aisha’s December 2026 report/)
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Council'), {
+      target: { value: 'c1' },
+    });
+    fireEvent.click(screen.getByLabelText('Aisha'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Share with the council' })
+    );
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(3));
+    const [, init] = apiFetch.mock.calls[1] as [string, { body: string }];
+    expect(JSON.parse(init.body)).toEqual({
+      action: 'share',
+      providerId: 'c1',
+      studentIds: ['k1'],
+    });
+  });
+});

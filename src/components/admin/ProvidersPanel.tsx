@@ -6,6 +6,8 @@ import { apiFetch } from '@/lib/api-client';
 interface ProviderRow {
   id: string;
   name: string;
+  kind: 'provider' | 'council';
+  emailDomain: string | null;
   contactEmail: string | null;
   createdAt: string;
   members: Array<{ email: string; role: string; signedIn: boolean }>;
@@ -20,6 +22,8 @@ export function ProvidersPanel() {
   const [rows, setRows] = useState<ProviderRow[] | null>(null);
   const [name, setName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
+  const [kind, setKind] = useState<'provider' | 'council'>('provider');
+  const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -47,7 +51,12 @@ export function ProvidersPanel() {
       const res = await apiFetch('/api/admin/providers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, ownerEmail }),
+        body: JSON.stringify({
+          name,
+          ownerEmail,
+          kind,
+          ...(kind === 'council' ? { emailDomain: domain } : {}),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -63,6 +72,7 @@ export function ProvidersPanel() {
       });
       setName('');
       setOwnerEmail('');
+      setDomain('');
       await load();
     } finally {
       setBusy(false);
@@ -82,8 +92,34 @@ export function ProvidersPanel() {
         onSubmit={create}
         className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-5 shadow-gk-card"
       >
+        <fieldset className="w-full">
+          <legend className="text-sm font-semibold text-gk-ink">Type</legend>
+          <div className="mt-1 flex gap-4 text-[15px]">
+            {(
+              [
+                ['provider', 'Tuition provider'],
+                ['council', 'Local council'],
+              ] as const
+            ).map(([value, label]) => (
+              <label
+                key={value}
+                className="flex min-h-[40px] items-center gap-2"
+              >
+                <input
+                  type="radio"
+                  name="provider-kind"
+                  value={value}
+                  checked={kind === value}
+                  onChange={() => setKind(value)}
+                  className="h-4 w-4 text-gk-brand"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label className="flex-1 text-sm font-semibold text-gk-ink">
-          Provider name
+          {kind === 'council' ? 'Council name' : 'Provider name'}
           <input
             required
             minLength={2}
@@ -103,12 +139,31 @@ export function ProvidersPanel() {
             className="mt-1 block min-h-[44px] w-full rounded-lg border border-gk-line bg-white px-3 text-[15px] font-normal text-neutral-900"
           />
         </label>
+        {kind === 'council' && (
+          <label className="flex-1 text-sm font-semibold text-gk-ink">
+            Council email domain
+            <input
+              required
+              value={domain}
+              onChange={e => setDomain(e.target.value)}
+              placeholder="reading.gov.uk"
+              className="mt-1 block min-h-[44px] w-full rounded-lg border border-gk-line bg-white px-3 text-[15px] font-normal text-neutral-900"
+            />
+            <span className="mt-1 block text-xs font-normal text-gk-muted">
+              Only addresses on this domain can see what families share.
+            </span>
+          </label>
+        )}
         <button
           type="submit"
           disabled={busy}
           className="min-h-[44px] rounded-lg bg-gk-brand px-4 text-sm font-semibold text-white hover:bg-gk-brand-hover disabled:opacity-50"
         >
-          {busy ? 'Creating…' : 'Create provider'}
+          {busy
+            ? 'Creating…'
+            : kind === 'council'
+              ? 'Add council'
+              : 'Create provider'}
         </button>
       </form>
       {message && (
@@ -142,7 +197,14 @@ export function ProvidersPanel() {
                   key={p.id}
                   className="border-b border-gk-hairline align-top last:border-0"
                 >
-                  <td className="px-4 py-3 font-semibold">{p.name}</td>
+                  <td className="px-4 py-3">
+                    <span className="font-semibold">{p.name}</span>
+                    {p.kind === 'council' && (
+                      <span className="block text-xs text-gk-muted">
+                        Council, staff on @{p.emailDomain}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-sm">
                     {p.members.map(m => (
                       <span key={m.email} className="block">

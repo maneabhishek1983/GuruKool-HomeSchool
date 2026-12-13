@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireAuth } from '@/lib/auth-middleware';
+import { termOfMonth } from '@/lib/terms';
 import {
   liveChildLinks,
-  providerCanSeeChild,
+  logAccess,
+  providerAccessFor,
   resolveMembership,
 } from '@/lib/provider/access';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
@@ -135,10 +137,11 @@ export const GET = requireAuth(
       !!child &&
       (user.role === 'parent' || user.role === 'admin') &&
       (child as { parent_id: string }).parent_id === parentId;
-    if (
-      !child ||
-      (!ownsChild && !(await providerCanSeeChild(db, authUser, studentId)))
-    ) {
+    const viaProvider =
+      child && !ownsChild
+        ? await providerAccessFor(db, authUser, studentId)
+        : null;
+    if (!child || (!ownsChild && !viaProvider)) {
       return NextResponse.json(
         { error: 'Child not found.' },
         { status: 404, headers: noStore }
@@ -260,7 +263,35 @@ export const GET = requireAuth(
       plannedHoursPerWeek: plannedHours,
     });
 
-    if (params.get('format') === 'csv') {
+    // The parent's own account of this term (migration 030), if written.
+    const term = termOfMonth(month);
+    const { data: updateRow, error: updateError } = await db
+      .from('parent_education_updates')
+      .select('body, updated_at')
+      .eq('student_id', studentId)
+      .eq('term', term)
+      .maybeSingle();
+    const parentUpdate =
+      !updateError && updateRow
+        ? {
+            term,
+            body: (updateRow as { body: string }).body,
+            updatedAt: (updateRow as { updated_at: string }).updated_at,
+          }
+        : null;
+
+    const isCsv = params.get('format') === 'csv';
+    if (viaProvider) {
+      await logAccess(db, {
+        providerId: viaProvider.providerId,
+        studentId,
+        viewer: authUser,
+        action: isCsv ? 'csv' : 'report',
+        month,
+      });
+    }
+
+    if (isCsv) {
       const safeName = report.child.name.replace(/[^A-Za-z0-9 _-]/g, '').trim();
       return new NextResponse(evidenceCsv(report), {
         headers: {
@@ -271,6 +302,18 @@ export const GET = requireAuth(
       });
     }
 
-    return NextResponse.json({ report }, { headers: noStore });
+    return NextResponse.json(
+      {
+        report,
+        term,
+        parentUpdate,
+        // What this viewer may do: only the child's parent writes the update.
+        canWriteUpdate: ownsChild && user.role === 'parent',
+        viewer: viaProvider
+          ? { kind: viaProvider.kind, name: viaProvider.providerName }
+          : null,
+      },
+      { headers: noStore }
+    );
   }
 );

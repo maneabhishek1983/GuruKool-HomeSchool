@@ -100,3 +100,63 @@ describe('Monthly visit report page', () => {
     );
   });
 });
+
+describe('Parent update and council viewer', () => {
+  it('shows the parent update read-only to a council, with a notice', async () => {
+    apiFetch.mockReset();
+    apiFetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('studentId')
+          ? ok({
+              report,
+              term: 'Autumn 2026',
+              parentUpdate: {
+                term: 'Autumn 2026',
+                body: 'Fractions and reading every day.',
+                updatedAt: '2026-12-10T10:00:00Z',
+              },
+              canWriteUpdate: false,
+              viewer: { kind: 'council', name: 'Reading Borough Council' },
+            })
+          : ok({ children: [{ id: 'kid-1', name: 'Amir Khan' }] })
+      )
+    );
+    render(<Page />);
+    expect(
+      await screen.findByText('Fractions and reading every day.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Parent’s update, Autumn 2026' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/viewing this as Reading Borough Council/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Change' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('lets the parent write the update', async () => {
+    apiFetch.mockReset();
+    apiFetch.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('studentId')
+          ? ok({
+              report,
+              term: 'Autumn 2026',
+              parentUpdate: null,
+              canWriteUpdate: true,
+              viewer: null,
+            })
+          : ok({ children: [{ id: 'kid-1', name: 'Amir Khan' }] })
+      )
+    );
+    render(<Page />);
+    expect(
+      await screen.findByLabelText(/In your own words/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Save update' })
+    ).toBeInTheDocument();
+  });
+});

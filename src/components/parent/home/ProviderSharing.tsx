@@ -13,7 +13,33 @@ interface SharingData {
     childName: string;
     since: string;
   }>;
+  /** Councils the parent can choose to share with (migration 030). */
+  councils?: Array<{ id: string; name: string }>;
+  /** Who opened this family's records, newest first. */
+  views?: Array<{
+    providerName: string;
+    childName: string;
+    viewer: string | null;
+    action: string;
+    month: string | null;
+    at: string;
+  }>;
 }
+
+const viewedAt = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/London',
+  });
+
+const monthName = (month: string) =>
+  new Date(`${month}-15T12:00:00Z`).toLocaleDateString('en-GB', {
+    month: 'long',
+    year: 'numeric',
+  });
 
 const STROKE = 1.75;
 
@@ -29,6 +55,8 @@ export function ProviderSharing({ className = '' }: { className?: string }) {
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [councilId, setCouncilId] = useState('');
+  const [councilKids, setCouncilKids] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     try {
@@ -45,9 +73,19 @@ export function ProviderSharing({ className = '' }: { className?: string }) {
     void load();
   }, [load]);
 
-  if (!data || (data.requests.length === 0 && data.sharing.length === 0)) {
+  const councils = data?.councils ?? [];
+  const views = data?.views ?? [];
+  if (
+    !data ||
+    (data.requests.length === 0 &&
+      data.sharing.length === 0 &&
+      councils.length === 0)
+  ) {
     return null;
   }
+  const chosenKids = data.children
+    .filter(c => councilKids[c.id])
+    .map(c => c.id);
 
   const send = async (key: string, body: Record<string, unknown>) => {
     setBusy(key);
@@ -79,7 +117,7 @@ export function ProviderSharing({ className = '' }: { className?: string }) {
         className="flex items-center gap-2 font-display text-lg font-semibold text-gk-ink"
       >
         <Building2 className="h-5 w-5 text-gk-brand" strokeWidth={STROKE} />
-        Sharing with providers
+        Sharing your records
       </h2>
 
       {data.requests.map(r => {
@@ -177,6 +215,97 @@ export function ProviderSharing({ className = '' }: { className?: string }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {councils.length > 0 && data.children.length > 0 && (
+        <details className="mt-4 rounded-xl border border-gk-hairline p-4">
+          <summary className="cursor-pointer text-[15px] font-semibold text-gk-ink">
+            Share with your council
+          </summary>
+          <p className="mt-2 text-sm text-gk-muted">
+            Your council can then see each visit&rsquo;s times, the tutor, how
+            they checked in, whether you confirmed it, the lesson notes, the
+            monthly report and your own term updates. Only council staff with an
+            official council email can see it. You&rsquo;ll see every time they
+            open it, and you can stop sharing at any time.
+          </p>
+          <label className="mt-3 block text-sm font-semibold text-gk-ink">
+            Council
+            <select
+              value={councilId}
+              onChange={e => setCouncilId(e.target.value)}
+              className="mt-1 block min-h-[44px] w-full max-w-sm rounded-lg border border-gk-line bg-white px-3 text-[15px] font-normal"
+            >
+              <option value="">Choose your council</option>
+              {councils.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset className="mt-3">
+            <legend className="text-sm font-semibold text-gk-ink">
+              Children to share
+            </legend>
+            {data.children.map(c => (
+              <label
+                key={c.id}
+                className="mt-2 flex min-h-[40px] items-center gap-3 text-[15px]"
+              >
+                <input
+                  type="checkbox"
+                  checked={!!councilKids[c.id]}
+                  onChange={e =>
+                    setCouncilKids(k => ({ ...k, [c.id]: e.target.checked }))
+                  }
+                  className="h-5 w-5 rounded border-gk-line text-gk-brand"
+                />
+                {c.name}
+              </label>
+            ))}
+          </fieldset>
+          <button
+            type="button"
+            disabled={
+              !councilId || chosenKids.length === 0 || busy === 'council'
+            }
+            onClick={async () => {
+              await send('council', {
+                action: 'share',
+                providerId: councilId,
+                studentIds: chosenKids,
+              });
+              setCouncilKids({});
+            }}
+            className="mt-3 min-h-[44px] rounded-lg bg-gk-brand px-4 text-sm font-semibold text-white hover:bg-gk-brand-hover disabled:opacity-50"
+          >
+            Share with the council
+          </button>
+        </details>
+      )}
+
+      {views.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-gk-muted">
+            Who has opened your records
+          </h3>
+          <ul className="mt-2 divide-y divide-gk-hairline text-sm">
+            {views.map((v, i) => (
+              <li key={i} className="py-2">
+                <span className="font-semibold text-gk-ink">
+                  {v.providerName}
+                </span>{' '}
+                {v.action === 'csv' ? 'downloaded' : 'opened'} {v.childName}
+                &rsquo;s {v.month ? `${monthName(v.month)} report` : 'report'}
+                <span className="block text-xs text-gk-subtle">
+                  {viewedAt(v.at)}
+                  {v.viewer ? `, ${v.viewer}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {error && (
