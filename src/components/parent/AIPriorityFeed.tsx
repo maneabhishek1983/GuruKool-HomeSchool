@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -10,7 +10,10 @@ interface AIPriorityFeedProps {
   childId: string;
   parentId: string;
   currentUser: User;
-  onRecommendationAction?: (recommendation: AIRecommendation, action: string) => void;
+  onRecommendationAction?: (
+    recommendation: AIRecommendation,
+    action: string
+  ) => void;
   className?: string;
 }
 
@@ -30,10 +33,12 @@ export default function AIPriorityFeed({
   parentId,
   currentUser,
   onRecommendationAction,
-  className = ''
+  className = '',
 }: AIPriorityFeedProps) {
   const [priorityItems, setPriorityItems] = useState<PriorityItem[]>([]);
-  const [aiRecommendations, setAiRecommendations] = useState<AIRecommendation[]>([]);
+  const [aiRecommendations, setAiRecommendations] = useState<
+    AIRecommendation[]
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -55,29 +60,39 @@ export default function AIPriorityFeed({
       // Generate priority items from recommendations and session data
       const items = await generatePriorityItems(recommendations);
       setPriorityItems(items);
-
     } catch (err) {
-      setError('Failed to load priority feed: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      setError(
+        'Failed to load priority feed: ' +
+          (err instanceof Error ? err.message : 'Unknown error')
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const generatePriorityItems = async (recommendations: AIRecommendation[]): Promise<PriorityItem[]> => {
+  const generatePriorityItems = async (
+    recommendations: AIRecommendation[]
+  ): Promise<PriorityItem[]> => {
     const items: PriorityItem[] = [];
 
     // Convert AI recommendations to priority items
     recommendations.forEach((rec, index) => {
-      const priority = rec.severity === 'high' ? 3 : rec.severity === 'medium' ? 2 : 1;
-      
+      const priority =
+        rec.severity === 'high' ? 3 : rec.severity === 'medium' ? 2 : 1;
+
       const item: PriorityItem = {
         id: `rec-${index}`,
-        type: priority === 3 ? 'urgent' : priority === 2 ? 'important' : 'informational',
+        type:
+          priority === 3
+            ? 'urgent'
+            : priority === 2
+              ? 'important'
+              : 'informational',
         title: rec.title,
         description: rec.description,
         timestamp: new Date(),
         category: determineCategory(rec.title),
-        priority
+        priority,
       };
       if (rec.suggestedActions?.[0]) {
         item.action = rec.suggestedActions[0];
@@ -91,46 +106,64 @@ export default function AIPriorityFeed({
         id: 'academic-1',
         type: 'urgent',
         title: 'Math Progress Alert',
-        description: 'Your child is struggling with fractions. Consider scheduling extra practice sessions.',
+        description:
+          'Your child is struggling with fractions. Consider scheduling extra practice sessions.',
         action: 'Schedule Extra Session',
         timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2 hours ago
         category: 'academic',
-        priority: 3
+        priority: 3,
       },
       {
         id: 'behavioral-1',
         type: 'important',
         title: 'Positive Behavior Recognition',
-        description: 'Great improvement in focus during reading sessions. Consider positive reinforcement.',
+        description:
+          'Great improvement in focus during reading sessions. Consider positive reinforcement.',
         action: 'Send Encouragement',
         timestamp: new Date(Date.now() - 4 * 60 * 60 * 1000), // 4 hours ago
         category: 'behavioral',
-        priority: 2
+        priority: 2,
       },
       {
         id: 'scheduling-1',
         type: 'informational',
         title: 'Upcoming Session Reminder',
-        description: 'Science session scheduled for tomorrow at 3 PM. Materials needed: microscope kit.',
+        description:
+          'Science session scheduled for tomorrow at 3 PM. Materials needed: microscope kit.',
         action: 'View Details',
         timestamp: new Date(Date.now() - 6 * 60 * 60 * 1000), // 6 hours ago
         category: 'scheduling',
-        priority: 1
+        priority: 1,
       }
     );
 
     return items.sort((a, b) => b.priority - a.priority);
   };
 
-  const determineCategory = (title: string): 'academic' | 'behavioral' | 'scheduling' | 'communication' => {
+  const determineCategory = (
+    title: string
+  ): 'academic' | 'behavioral' | 'scheduling' | 'communication' => {
     const lowerTitle = title.toLowerCase();
-    if (lowerTitle.includes('math') || lowerTitle.includes('science') || lowerTitle.includes('reading') || lowerTitle.includes('progress')) {
+    if (
+      lowerTitle.includes('math') ||
+      lowerTitle.includes('science') ||
+      lowerTitle.includes('reading') ||
+      lowerTitle.includes('progress')
+    ) {
       return 'academic';
     }
-    if (lowerTitle.includes('behavior') || lowerTitle.includes('focus') || lowerTitle.includes('attention')) {
+    if (
+      lowerTitle.includes('behavior') ||
+      lowerTitle.includes('focus') ||
+      lowerTitle.includes('attention')
+    ) {
       return 'behavioral';
     }
-    if (lowerTitle.includes('session') || lowerTitle.includes('schedule') || lowerTitle.includes('reminder')) {
+    if (
+      lowerTitle.includes('session') ||
+      lowerTitle.includes('schedule') ||
+      lowerTitle.includes('reminder')
+    ) {
       return 'scheduling';
     }
     return 'communication';
@@ -142,9 +175,14 @@ export default function AIPriorityFeed({
         id: item.id,
         title: item.title,
         description: item.description,
-        severity: item.type === 'urgent' ? 'high' : item.type === 'important' ? 'medium' : 'low',
+        severity:
+          item.type === 'urgent'
+            ? 'high'
+            : item.type === 'important'
+              ? 'medium'
+              : 'low',
         suggestedActions: item.action ? [item.action] : [],
-        confidence: 0.8 // Default confidence
+        confidence: 0.8, // Default confidence
       },
       action
     );
@@ -152,7 +190,7 @@ export default function AIPriorityFeed({
 
   const getFilteredItems = () => {
     let filtered = priorityItems;
-    
+
     if (selectedCategory !== 'all') {
       filtered = filtered.filter(item => item.category === selectedCategory);
     }
@@ -160,7 +198,9 @@ export default function AIPriorityFeed({
     if (sortBy === 'priority') {
       filtered = filtered.sort((a, b) => b.priority - a.priority);
     } else {
-      filtered = filtered.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+      filtered = filtered.sort(
+        (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
+      );
     }
 
     return filtered;
@@ -168,20 +208,29 @@ export default function AIPriorityFeed({
 
   const getTypeColor = (type: string) => {
     switch (type) {
-      case 'urgent': return 'bg-red-100 text-red-800 border-red-200';
-      case 'important': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'informational': return 'bg-blue-100 text-blue-800 border-blue-200';
-      default: return 'bg-gray-100 text-gray-800 border-gray-200';
+      case 'urgent':
+        return 'bg-red-100 text-red-800 border-red-200';
+      case 'important':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'informational':
+        return 'bg-blue-100 text-blue-800 border-blue-200';
+      default:
+        return 'bg-gray-100 text-gray-800 border-gray-200';
     }
   };
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
-      case 'academic': return '📚';
-      case 'behavioral': return '🎯';
-      case 'scheduling': return '📅';
-      case 'communication': return '💬';
-      default: return '📋';
+      case 'academic':
+        return '📚';
+      case 'behavioral':
+        return '🎯';
+      case 'scheduling':
+        return '📅';
+      case 'communication':
+        return '💬';
+      default:
+        return '📋';
     }
   };
 
@@ -218,8 +267,16 @@ export default function AIPriorityFeed({
       <div className={`space-y-4 ${className}`}>
         <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
           <div className="flex items-center space-x-2">
-            <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+            <svg
+              className="w-5 h-5 text-red-500"
+              fill="currentColor"
+              viewBox="0 0 20 20"
+            >
+              <path
+                fillRule="evenodd"
+                d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                clipRule="evenodd"
+              />
             </svg>
             <span className="text-red-700 text-sm">{error}</span>
           </div>
@@ -238,8 +295,16 @@ export default function AIPriorityFeed({
         </h3>
         <div className="flex items-center space-x-2">
           <span className="text-sm text-gray-500">Smart Recommendations</span>
-          <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-            <path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
+          <svg
+            className="w-5 h-5 text-blue-600"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+          >
+            <path
+              fillRule="evenodd"
+              d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+              clipRule="evenodd"
+            />
           </svg>
         </div>
       </div>
@@ -250,7 +315,7 @@ export default function AIPriorityFeed({
           <label className="text-sm font-medium text-gray-700">Category:</label>
           <select
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
+            onChange={e => setSelectedCategory(e.target.value)}
             className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="all">All Categories</option>
@@ -265,7 +330,9 @@ export default function AIPriorityFeed({
           <label className="text-sm font-medium text-gray-700">Sort by:</label>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'priority' | 'timestamp')}
+            onChange={e =>
+              setSortBy(e.target.value as 'priority' | 'timestamp')
+            }
             className="text-sm border border-gray-300 rounded-md px-2 py-1 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="priority">Priority</option>
@@ -285,30 +352,40 @@ export default function AIPriorityFeed({
               exit={{ opacity: 0, y: -20 }}
               transition={{ delay: index * 0.1 }}
               className={`p-4 border rounded-lg transition-all duration-200 hover:shadow-md ${
-                item.type === 'urgent' ? 'border-red-200 bg-red-50' :
-                item.type === 'important' ? 'border-yellow-200 bg-yellow-50' :
-                'border-blue-200 bg-blue-50'
+                item.type === 'urgent'
+                  ? 'border-red-200 bg-red-50'
+                  : item.type === 'important'
+                    ? 'border-yellow-200 bg-yellow-50'
+                    : 'border-blue-200 bg-blue-50'
               }`}
             >
               <div className="flex items-start justify-between">
                 <div className="flex items-start space-x-3 flex-1">
-                  <div className="text-2xl">{getCategoryIcon(item.category)}</div>
-                  
+                  <div className="text-2xl">
+                    {getCategoryIcon(item.category)}
+                  </div>
+
                   <div className="flex-1">
                     <div className="flex items-center space-x-2 mb-2">
-                      <h4 className="font-medium text-gray-900">{item.title}</h4>
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getTypeColor(item.type)}`}>
+                      <h4 className="font-medium text-gray-900">
+                        {item.title}
+                      </h4>
+                      <span
+                        className={`px-2 py-1 text-xs font-medium rounded-full border ${getTypeColor(item.type)}`}
+                      >
                         {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
                       </span>
                     </div>
-                    
-                    <p className="text-sm text-gray-700 mb-3">{item.description}</p>
-                    
+
+                    <p className="text-sm text-gray-700 mb-3">
+                      {item.description}
+                    </p>
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-gray-500">
                         {formatTimeAgo(item.timestamp)}
                       </span>
-                      
+
                       {item.action && (
                         <motion.button
                           whileHover={{ scale: 1.05 }}

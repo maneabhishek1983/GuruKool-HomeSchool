@@ -10,6 +10,7 @@ import {
   AGREEMENT_LABEL,
   formatMinutesShort,
   type EvidenceReport,
+  ENTERED_BY_LABEL,
 } from '@/lib/evidence/report';
 
 const STROKE = 1.75;
@@ -348,6 +349,7 @@ function ReportDocument({ report }: { report: EvidenceReport }) {
 
       {(totals.shortVisits > 0 ||
         totals.openVisits > 0 ||
+        totals.lateEndedVisits > 0 ||
         totals.questionedVisits > 0) && (
         <ul className="mt-4 space-y-1 rounded-xl bg-gk-wait-bg p-4 text-sm text-gk-wait-fg">
           {totals.openVisits > 0 && (
@@ -355,6 +357,13 @@ function ReportDocument({ report }: { report: EvidenceReport }) {
               {totals.openVisits} visit
               {totals.openVisits === 1 ? ' is' : 's are'} still open and not
               counted in the totals.
+            </li>
+          )}
+          {totals.lateEndedVisits > 0 && (
+            <li>
+              On {totals.lateEndedVisits} visit
+              {totals.lateEndedVisits === 1 ? '' : 's'} the tutor didn&rsquo;t
+              check out, and the end time was entered later by hand.
             </li>
           )}
           {totals.shortVisits > 0 && (
@@ -506,6 +515,12 @@ function ReportDocument({ report }: { report: EvidenceReport }) {
                   <td className="whitespace-nowrap pt-2 pr-3">{v.tutor}</td>
                   <td className="pt-2 pr-3">
                     {v.method}
+                    {v.endTimeEnteredBy && (
+                      <span className="block text-xs text-gk-wait-fg">
+                        End time entered later by{' '}
+                        {ENTERED_BY_LABEL[v.endTimeEnteredBy]}
+                      </span>
+                    )}
                     {v.midCheck && v.midCheck !== 'not_due' && (
                       <span className="block text-xs text-gk-muted">
                         Mid-visit check: {MID_CHECK[v.midCheck] ?? v.midCheck}

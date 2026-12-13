@@ -33,9 +33,21 @@ export default function GeofenceSettings({
   const [success, setSuccess] = useState(false);
 
   const radiusOptions = [
-    { value: 50, label: '50 meters (Strict)', description: 'Small apartment or precise location' },
-    { value: 100, label: '100 meters (Recommended)', description: 'Standard home or neighborhood' },
-    { value: 200, label: '200 meters (Flexible)', description: 'Large property or rural area' },
+    {
+      value: 50,
+      label: '50 meters (Strict)',
+      description: 'Small apartment or precise location',
+    },
+    {
+      value: 100,
+      label: '100 meters (Recommended)',
+      description: 'Standard home or neighborhood',
+    },
+    {
+      value: 200,
+      label: '200 meters (Flexible)',
+      description: 'Large property or rural area',
+    },
     { value: 'custom', label: 'Custom', description: 'Set your own radius' },
   ];
 
@@ -55,7 +67,7 @@ export default function GeofenceSettings({
 
     try {
       const coords = await GeolocationService.geocodeAddress(address);
-      
+
       if (!coords) {
         setError('Could not find this address. Please check and try again.');
         return;
@@ -88,7 +100,9 @@ export default function GeofenceSettings({
       setAddress(reverseAddress);
       setSuccess(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to get current location');
+      setError(
+        err instanceof Error ? err.message : 'Failed to get current location'
+      );
     } finally {
       setIsGeocoding(false);
     }
@@ -165,7 +179,7 @@ export default function GeofenceSettings({
           <input
             type="text"
             value={address}
-            onChange={(e) => handleAddressChange(e.target.value)}
+            onChange={e => handleAddressChange(e.target.value)}
             placeholder="123 Main St, Springfield, IL 62701"
             className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
@@ -190,8 +204,16 @@ export default function GeofenceSettings({
       {latitude && longitude && (
         <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
           <div className="flex items-center gap-2 mb-2">
-            <svg className="w-5 h-5 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+            <svg
+              className="w-5 h-5 text-green-600"
+              fill="currentColor"
+              viewBox="0 0 20 20"
+            >
+              <path
+                fillRule="evenodd"
+                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                clipRule="evenodd"
+              />
             </svg>
             <span className="font-semibold text-green-800">Location Found</span>
           </div>
@@ -207,7 +229,7 @@ export default function GeofenceSettings({
           Geofence Radius
         </label>
         <div className="space-y-3">
-          {radiusOptions.map((option) => (
+          {radiusOptions.map(option => (
             <label
               key={option.value}
               className="flex items-start gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer"
@@ -221,12 +243,14 @@ export default function GeofenceSettings({
                     ? ![50, 100, 200].includes(radius)
                     : radius === option.value
                 }
-                onChange={(e) => handleRadiusChange(e.target.value)}
+                onChange={e => handleRadiusChange(e.target.value)}
                 className="mt-1"
               />
               <div className="flex-1">
                 <div className="font-medium text-gray-900">{option.label}</div>
-                <div className="text-sm text-gray-600">{option.description}</div>
+                <div className="text-sm text-gray-600">
+                  {option.description}
+                </div>
               </div>
             </label>
           ))}
@@ -243,7 +267,7 @@ export default function GeofenceSettings({
               min="10"
               max="1000"
               value={customRadius}
-              onChange={(e) => {
+              onChange={e => {
                 setCustomRadius(e.target.value);
                 setRadius(parseInt(e.target.value) || 100);
               }}
@@ -260,7 +284,9 @@ export default function GeofenceSettings({
       <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <h3 className="font-semibold text-blue-900 mb-2">How it works:</h3>
         <ul className="text-sm text-blue-800 space-y-1">
-          <li>✓ Teachers must be within {radius}m of your home to check in/out</li>
+          <li>
+            ✓ Teachers must be within {radius}m of your home to check in/out
+          </li>
           <li>✓ Location is verified automatically using GPS</li>
           <li>✓ All location checks are logged for your records</li>
           <li>✓ Teachers can request exceptions for off-site sessions</li>

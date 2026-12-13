@@ -91,6 +91,21 @@ describe.each(['off', 'on'])('with the handshake flag %s', flag => {
       expect(db.rows('teacher_sessions')[0]?.status).toBe('checked-out');
     });
 
+    it('will not scan out of a visit left open for days', async () => {
+      db = new FakeDb({
+        teacher_qr_codes: [qr(CODE)],
+        students: [{ id: 'student-1', name: 'Ridhwan' }],
+      });
+      await scan(`GK:${CODE}`);
+      const open = db.rows('teacher_sessions')[0] as { session_start: string };
+      open.session_start = new Date(Date.now() - 80 * 3600e3).toISOString();
+
+      const res = await scan(`GK:${CODE}`);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: 'Visit never ended' });
+      expect(db.rows('teacher_sessions')[0]?.session_end).toBeFalsy();
+    });
+
     it('refuses an unknown or inactive code', async () => {
       db = new FakeDb({
         teacher_qr_codes: [{ ...qr(CODE), is_active: false }],

@@ -24,6 +24,8 @@ export interface VisitInput {
   /** The tutor's note on this visit (migration 028). */
   visitNote?: string | null;
   visitNoteUpdatedAt?: string | null;
+  /** The tutor didn't check out; who entered the end time later. */
+  endTimeEnteredBy?: EndTimeEnteredBy | null;
 }
 
 export interface NotesInput {
@@ -49,6 +51,8 @@ export interface EvidenceVisit {
   agreement: Agreement;
   parentQuestion: string | null;
   midCheck: VisitInput['midCheck'];
+  /** Who entered the end time later because the tutor didn't check out. */
+  endTimeEnteredBy: EndTimeEnteredBy | null;
   /** The tutor's own note on this visit. */
   visitNote: string | null;
   /** True when the note was saved more than an hour after the visit ended. */
@@ -90,6 +94,8 @@ export interface EvidenceReport {
     /** True when the report is for a month that has not ended. */
     monthInProgress: boolean;
     openVisits: number;
+    /** Finished visits whose end time was entered later by hand. */
+    lateEndedVisits: number;
     shortVisits: number;
     agreedVisits: number;
     questionedVisits: number;
@@ -286,6 +292,7 @@ export function buildEvidenceReport(input: {
         agreement,
         parentQuestion: v.parentQuestion ?? null,
         midCheck: v.midCheck ?? null,
+        endTimeEnteredBy: v.endedAt ? (v.endTimeEnteredBy ?? null) : null,
         visitNote: v.visitNote?.trim() || null,
         visitNoteLate: isLate(v),
         dayNotes: notesText(notesByDate.get(date)),
@@ -357,6 +364,7 @@ export function buildEvidenceReport(input: {
       plannedMinutesPerWeek: planned,
       monthInProgress,
       openVisits: visits.length - finished.length,
+      lateEndedVisits: finished.filter(v => v.endTimeEnteredBy).length,
       shortVisits: finished.filter(v => v.short).length,
       agreedVisits: finished.filter(v => v.agreement === 'agreed').length,
       questionedVisits: finished.filter(v => v.agreement === 'question').length,
@@ -397,6 +405,31 @@ function isLate(v: VisitInput): boolean {
   );
 }
 
+export type EndTimeEnteredBy = 'parent' | 'tutor' | 'admin';
+
+export const ENTERED_BY_LABEL: Record<EndTimeEnteredBy, string> = {
+  parent: 'the parent',
+  tutor: 'the tutor',
+  admin: 'an administrator',
+};
+
+/** Reads the note PATCH /api/teacher-sessions/:id writes when it ends a visit. */
+export function endedByFromNotes(
+  notes: string | null | undefined
+): EndTimeEnteredBy | null {
+  const text = notes ?? '';
+  if (text.includes('Ended by parent')) {
+    return 'parent';
+  }
+  if (text.includes('Ended later by tutor')) {
+    return 'tutor';
+  }
+  if (text.includes('Ended by an administrator')) {
+    return 'admin';
+  }
+  return null;
+}
+
 export function evidenceCsv(report: EvidenceReport): string {
   const header = [
     'Date',
@@ -405,6 +438,7 @@ export function evidenceCsv(report: EvidenceReport): string {
     'Minutes',
     'Tutor',
     'Check-in method',
+    'Ended by',
     'Parent',
     'Mid-visit check',
     "Tutor's note on the visit",
@@ -418,6 +452,11 @@ export function evidenceCsv(report: EvidenceReport): string {
     v.open ? null : v.minutes,
     v.tutor,
     v.method,
+    v.open
+      ? ''
+      : v.endTimeEnteredBy
+        ? `End time entered later by ${ENTERED_BY_LABEL[v.endTimeEnteredBy]}`
+        : 'Tutor check-out',
     AGREEMENT_LABEL[v.agreement],
     v.midCheck ?? '',
     v.visitNote,

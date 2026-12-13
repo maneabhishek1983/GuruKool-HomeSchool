@@ -25,7 +25,9 @@ export default function ExceptionApproval() {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [denialReason, setDenialReason] = useState<string>('');
   const [showDenialModal, setShowDenialModal] = useState(false);
-  const [selectedExceptionId, setSelectedExceptionId] = useState<string | null>(null);
+  const [selectedExceptionId, setSelectedExceptionId] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     fetchExceptions();
@@ -33,8 +35,10 @@ export default function ExceptionApproval() {
 
   const fetchExceptions = async () => {
     try {
-      const response = await fetch('/api/geofence/exception/approve?status=pending');
-      
+      const response = await fetch(
+        '/api/geofence/exception/approve?status=pending'
+      );
+
       if (!response.ok) {
         throw new Error('Failed to fetch exception requests');
       }
@@ -42,7 +46,9 @@ export default function ExceptionApproval() {
       const data = await response.json();
       setExceptions(data.exceptions || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load exceptions');
+      setError(
+        err instanceof Error ? err.message : 'Failed to load exceptions'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -68,9 +74,11 @@ export default function ExceptionApproval() {
       }
 
       // Remove from list
-      setExceptions(exceptions.filter((e) => e.id !== exceptionId));
+      setExceptions(exceptions.filter(e => e.id !== exceptionId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve exception');
+      setError(
+        err instanceof Error ? err.message : 'Failed to approve exception'
+      );
     } finally {
       setProcessingId(null);
     }
@@ -104,7 +112,7 @@ export default function ExceptionApproval() {
       }
 
       // Remove from list
-      setExceptions(exceptions.filter((e) => e.id !== selectedExceptionId));
+      setExceptions(exceptions.filter(e => e.id !== selectedExceptionId));
       setShowDenialModal(false);
       setDenialReason('');
       setSelectedExceptionId(null);
@@ -138,8 +146,18 @@ export default function ExceptionApproval() {
     return (
       <div className="bg-white rounded-lg shadow p-8 text-center">
         <div className="mx-auto w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
-          <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          <svg
+            className="w-8 h-8 text-gray-400"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
           </svg>
         </div>
         <h3 className="text-lg font-semibold text-gray-900 mb-2">
@@ -164,7 +182,7 @@ export default function ExceptionApproval() {
         </div>
       )}
 
-      {exceptions.map((exception) => (
+      {exceptions.map(exception => (
         <div key={exception.id} className="bg-white rounded-lg shadow p-6">
           <div className="flex items-start justify-between mb-4">
             <div>
@@ -182,31 +200,49 @@ export default function ExceptionApproval() {
 
           <div className="space-y-3 mb-4">
             <div>
-              <label className="text-sm font-medium text-gray-700">Reason:</label>
+              <label className="text-sm font-medium text-gray-700">
+                Reason:
+              </label>
               <p className="text-gray-900 mt-1">{exception.reason}</p>
             </div>
 
             {exception.alternate_location && (
               <div>
-                <label className="text-sm font-medium text-gray-700">Alternate Location:</label>
-                <p className="text-gray-900 mt-1">{exception.alternate_location}</p>
+                <label className="text-sm font-medium text-gray-700">
+                  Alternate Location:
+                </label>
+                <p className="text-gray-900 mt-1">
+                  {exception.alternate_location}
+                </p>
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-sm font-medium text-gray-700">Valid From:</label>
-                <p className="text-gray-900 mt-1">{formatDate(exception.valid_from)}</p>
+                <label className="text-sm font-medium text-gray-700">
+                  Valid From:
+                </label>
+                <p className="text-gray-900 mt-1">
+                  {formatDate(exception.valid_from)}
+                </p>
               </div>
               <div>
-                <label className="text-sm font-medium text-gray-700">Valid Until:</label>
-                <p className="text-gray-900 mt-1">{formatDate(exception.valid_until)}</p>
+                <label className="text-sm font-medium text-gray-700">
+                  Valid Until:
+                </label>
+                <p className="text-gray-900 mt-1">
+                  {formatDate(exception.valid_until)}
+                </p>
               </div>
             </div>
 
             <div>
-              <label className="text-sm font-medium text-gray-700">Requested:</label>
-              <p className="text-gray-900 mt-1">{formatDate(exception.created_at)}</p>
+              <label className="text-sm font-medium text-gray-700">
+                Requested:
+              </label>
+              <p className="text-gray-900 mt-1">
+                {formatDate(exception.created_at)}
+              </p>
             </div>
           </div>
 
@@ -236,13 +272,13 @@ export default function ExceptionApproval() {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">
               Deny Exception Request
             </h3>
-            
+
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Reason for denial (optional):
             </label>
             <textarea
               value={denialReason}
-              onChange={(e) => setDenialReason(e.target.value)}
+              onChange={e => setDenialReason(e.target.value)}
               placeholder="Explain why you're denying this request..."
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
               rows={4}

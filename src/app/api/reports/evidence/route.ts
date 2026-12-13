@@ -14,6 +14,7 @@ import {
   monthRange,
   type NotesInput,
   type VisitInput,
+  endedByFromNotes,
 } from '@/lib/evidence/report';
 
 export const dynamic = 'force-dynamic';
@@ -170,6 +171,7 @@ export const GET = requireAuth(
       verification_method: string | null;
       visit_note?: string | null;
       visit_note_updated_at?: string | null;
+      notes?: string | null;
     }>;
 
     const teacherIds = [
@@ -224,6 +226,7 @@ export const GET = requireAuth(
         midCheck: (h?.mid_check_status as VisitInput['midCheck']) ?? null,
         visitNote: s.visit_note ?? null,
         visitNoteUpdatedAt: s.visit_note_updated_at ?? null,
+        endTimeEnteredBy: endedByFromNotes(s.notes),
       };
     });
 

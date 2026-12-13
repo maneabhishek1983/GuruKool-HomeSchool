@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { withRateLimit } from '@/lib/api-security';
-import { requireParentOrAdmin } from '@/lib/auth-middleware';
+import { requireAuth } from '@/lib/auth-middleware';
+import { getTeacherRecordsForUser } from '@/lib/teacher-context';
+import { isForgottenVisit } from '@/lib/visits/forgotten';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import {
   closeSession,
@@ -16,6 +18,16 @@ const UUID_PATTERN =
 /** Longest session a parent can record when closing one by hand. */
 const MAX_SESSION_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Written to the session's notes. The monthly report reads these to show
+ * who entered the end time (see lib/evidence/report.ts endedByFromNotes).
+ */
+const END_NOTE = {
+  admin: 'Ended by an administrator (teacher did not check out).',
+  parent: 'Ended by parent (teacher did not check out).',
+  tutor: 'Ended later by tutor (did not check out).',
+} as const;
+
 const endSessionSchema = z.object({
   endedAt: z.string().datetime({ offset: true }),
 });
@@ -23,10 +35,11 @@ const endSessionSchema = z.object({
 /**
  * PATCH /api/teacher-sessions/{id}
  *
- * A parent ends a session the teacher forgot to check out of, giving the
- * time the teacher actually left. Only the parent the session belongs to
- * (or an admin) may do this, and the session is marked so the timesheet
- * shows it was closed by the parent rather than by a scan.
+ * Ends a session the teacher forgot to check out of, giving the time the
+ * teacher actually left. Allowed for the parent the session belongs to, an
+ * admin, or the tutor who ran it once it has been open six hours (before
+ * that the tutor checks out normally). The session is marked so the
+ * timesheet and the monthly report show who entered the end time.
  *
  * Body: { endedAt: ISO timestamp } — after the check-in, not in the future,
  * and no more than 24 hours after it.
@@ -35,7 +48,7 @@ export const PATCH = withRateLimit({
   keyPrefix: 'api:teacher-sessions:end',
   max: 20,
 })(
-  requireParentOrAdmin(async (request: NextRequest, { user }) => {
+  requireAuth(async (request: NextRequest, { user, authUser }) => {
     try {
       const sessionId = new URL(request.url).pathname.split('/').pop() ?? '';
       if (!UUID_PATTERN.test(sessionId)) {
@@ -65,11 +78,22 @@ export const PATCH = withRateLimit({
         .maybeSingle();
       const session = data as TeacherSessionRow | null;
 
+      let endedBy: 'parent' | 'admin' | 'tutor' | null = null;
+      if (session) {
+        if (user.role === 'admin') {
+          endedBy = 'admin';
+        } else if (user.role === 'parent' && session.parent_id === user.id) {
+          endedBy = 'parent';
+        } else if (user.role === 'teacher') {
+          const mine = await getTeacherRecordsForUser(db, authUser);
+          if (mine.some(t => t.id === session.teacher_id)) {
+            endedBy = 'tutor';
+          }
+        }
+      }
+
       // Same answer for "does not exist" and "not yours".
-      if (
-        !session ||
-        (session.parent_id !== user.id && user.role !== 'admin')
-      ) {
+      if (!session || !endedBy) {
         return NextResponse.json(
           { error: 'Session not found' },
           { status: 404 }
@@ -81,6 +105,19 @@ export const PATCH = withRateLimit({
           {
             error: 'Already ended',
             message: 'This session has already been ended.',
+          },
+          { status: 409 }
+        );
+      }
+
+      if (
+        endedBy === 'tutor' &&
+        !isForgottenVisit({ check_in_time: session.session_start })
+      ) {
+        return NextResponse.json(
+          {
+            error: 'Still in progress',
+            message: 'Check out of this visit in the usual way.',
           },
           { status: 409 }
         );
@@ -121,10 +158,7 @@ export const PATCH = withRateLimit({
 
       const closed = await closeSession(db, session, {
         endedAt,
-        notes:
-          user.role === 'admin'
-            ? 'Ended by an administrator (teacher did not check out).'
-            : 'Ended by parent (teacher did not check out).',
+        notes: END_NOTE[endedBy],
       });
 
       return NextResponse.json({ success: true, session: closed });

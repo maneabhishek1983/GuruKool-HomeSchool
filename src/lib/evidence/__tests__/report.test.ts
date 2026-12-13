@@ -5,6 +5,7 @@ import {
   monthRange,
   weeksOfMonth,
   type VisitInput,
+  endedByFromNotes,
 } from '../report';
 
 const visit = (over: Partial<VisitInput>): VisitInput => ({
@@ -220,5 +221,38 @@ describe('tutor notes on each visit', () => {
     const csv = evidenceCsv(report);
     expect(csv.split('\r\n')[0]).toContain('"Tutor\'s note on the visit"');
     expect(csv).toContain('"Reading","Yes"');
+  });
+});
+
+describe('end times entered later', () => {
+  it('reads who entered the end time and shows it in the CSV', () => {
+    expect(
+      endedByFromNotes('Ended by parent (teacher did not check out).')
+    ).toBe('parent');
+    expect(
+      endedByFromNotes('x\nEnded later by tutor (did not check out).')
+    ).toBe('tutor');
+    expect(endedByFromNotes(null)).toBeNull();
+
+    const report = buildEvidenceReport({
+      child: { id: 'c-1', name: 'Aisha' },
+      month: '2026-12',
+      notes: [],
+      plannedHoursPerWeek: null,
+      now: new Date('2026-12-20T12:00:00Z'),
+      visits: [
+        visit({ id: 'a', endTimeEnteredBy: 'parent' }),
+        visit({
+          id: 'b',
+          startedAt: '2026-12-10T13:00:00Z',
+          endedAt: '2026-12-10T14:00:00Z',
+        }),
+      ],
+    });
+    expect(report.totals.lateEndedVisits).toBe(1);
+    expect(evidenceCsv(report)).toContain(
+      '"End time entered later by the parent"'
+    );
+    expect(evidenceCsv(report)).toContain('"Tutor check-out"');
   });
 });

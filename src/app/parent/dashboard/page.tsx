@@ -416,6 +416,7 @@ export default function ParentDashboard() {
             onAddStudent={() => setShowCreateStudentModal(true)}
             onAddTeacher={() => setShowCreateTeacherModal(true)}
             onAssignTeachers={() => setShowAssignmentModal(true)}
+            onVisitsChanged={() => void loadData()}
             onOpenNotes={student => {
               setSelectedStudent(student);
               setShowDataSheetsModal(true);
