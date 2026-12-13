@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { FileText } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TimesheetService, TimesheetEntry } from '@/services/timesheet.service';
 import { StudentProfile, TeacherProfile } from '@/types';
@@ -292,10 +294,18 @@ export default function SessionsList({
       transition={{ delay: 0.5 }}
       className="mb-8"
     >
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <SectionTitle subtitle="View teaching sessions for your children">
           Sessions
         </SectionTitle>
+
+        <Link
+          href="/reports/evidence"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gk-line bg-white px-4 text-sm font-semibold text-gk-ink hover:bg-slate-50"
+        >
+          <FileText size={18} strokeWidth={1.75} aria-hidden="true" />
+          Monthly visit report
+        </Link>
 
         {/* Active indicator */}
         {activeCount > 0 && (

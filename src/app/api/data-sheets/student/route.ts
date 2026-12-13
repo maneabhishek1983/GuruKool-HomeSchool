@@ -48,6 +48,33 @@ export async function GET(request: NextRequest) {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    // Only the child's parent, an admin, or a tutor linked to that family
+    // may read the child's lesson notes.
+    const { data: student } = await supabase
+      .from('students')
+      .select('parent_id')
+      .eq('id', studentId)
+      .maybeSingle();
+    if (!student) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    if (student.parent_id !== user.id) {
+      const [{ data: profile }, { data: tutorLinks }] = await Promise.all([
+        supabase.from('users').select('role').eq('id', user.id).maybeSingle(),
+        supabase
+          .from('teachers')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('parent_id', student.parent_id)
+          .limit(1),
+      ]);
+      const allowed =
+        profile?.role === 'admin' || (tutorLinks?.length ?? 0) > 0;
+      if (!allowed) {
+        return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      }
+    }
+
     // Get all data sheets for the student
     const { data: dataSheets, error } = await supabase
       .from('data_sheets')
