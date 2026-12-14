@@ -352,7 +352,7 @@ export function ProviderSharing({ className = '' }: { className?: string }) {
                   {v.providerName}
                 </span>{' '}
                 {v.action === 'csv' ? 'downloaded' : 'opened'} {v.childName}
-                &rsquo;s {v.month ? `${monthName(v.month)} report` : 'report'}
+                &rsquo;s {v.month ? `${monthName(v.month)} report` : 'term summary'}
                 <span className="block text-xs text-gk-subtle">
                   {viewedAt(v.at)}
                   {v.viewer ? `, ${v.viewer}` : ''}
