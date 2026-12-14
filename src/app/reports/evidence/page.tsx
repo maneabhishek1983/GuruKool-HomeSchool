@@ -12,6 +12,7 @@ import {
   type EvidenceReport,
   ENTERED_BY_LABEL,
 } from '@/lib/evidence/report';
+import { ParentUpdate } from '@/components/reports/ParentUpdate';
 import type { SharedParts } from '@/lib/provider/scopes';
 import { termOfMonth } from '@/lib/terms';
 
@@ -688,122 +689,5 @@ export default function Page() {
     >
       <EvidenceReportPage />
     </Suspense>
-  );
-}
-
-/**
- * The parent's own account of the term: written by the parent, read by
- * anyone the report is shared with, printed with the report.
- */
-function ParentUpdate({
-  studentId,
-  term,
-  initial,
-  canWrite,
-}: {
-  studentId: string;
-  term: string;
-  initial: string;
-  canWrite: boolean;
-}) {
-  const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState(initial);
-  const [editing, setEditing] = useState(canWrite && !initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await apiFetch('/api/parent/education-updates', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId, term, body: draft }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setError(body.error ?? 'Could not save your update. Try again.');
-        return;
-      }
-      setSaved(draft.trim());
-      setEditing(false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!canWrite && !saved) {
-    return null;
-  }
-  return (
-    <section className="mt-8 break-inside-avoid">
-      <h2 className="font-display text-lg font-semibold">
-        Parent&rsquo;s update, {term}
-      </h2>
-      {editing ? (
-        <div className="print:hidden">
-          <label
-            htmlFor="parent-update"
-            className="mt-2 block text-sm text-gk-muted"
-          >
-            In your own words: what your child is learning this term, how it is
-            going and what comes next. Anyone you share this report with reads
-            it.
-          </label>
-          <textarea
-            id="parent-update"
-            value={draft}
-            maxLength={4000}
-            rows={6}
-            onChange={e => setDraft(e.target.value)}
-            className="mt-2 w-full rounded-lg border border-gk-line bg-white px-3 py-2 text-[15px] text-neutral-900"
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={busy}
-              className="min-h-[44px] rounded-lg bg-gk-brand px-4 text-sm font-semibold text-white hover:bg-gk-brand-hover disabled:opacity-50"
-            >
-              {busy ? 'Saving…' : 'Save update'}
-            </button>
-            {saved && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(saved);
-                  setEditing(false);
-                }}
-                className="min-h-[44px] rounded-lg px-3 text-sm font-semibold text-gk-muted hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-            )}
-            <span className="tabular ml-auto text-xs text-gk-subtle">
-              {draft.length}/4000
-            </span>
-          </div>
-          {error && (
-            <p role="alert" className="mt-2 text-sm text-gk-err-fg">
-              {error}
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          <p className="mt-2 whitespace-pre-line text-[15px]">{saved}</p>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="mt-2 text-sm font-semibold text-gk-brand hover:underline print:hidden"
-            >
-              Change
-            </button>
-          )}
-        </>
-      )}
-    </section>
   );
 }

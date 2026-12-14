@@ -127,6 +127,7 @@ export const GET = requireAuth(
         summary,
         parentUpdate,
         shared,
+        canWriteUpdate: user.role === 'parent' && row.parent_id === user.id,
         viewer: viaProvider
           ? { kind: viaProvider.kind, name: viaProvider.providerName }
           : null,
