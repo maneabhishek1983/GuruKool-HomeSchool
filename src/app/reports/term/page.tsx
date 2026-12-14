@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api-client';
 import { formatMinutesShort } from '@/lib/evidence/report';
 import type { TermSummary } from '@/lib/evidence/term';
 import type { SharedParts } from '@/lib/provider/scopes';
+import { ParentUpdate } from '@/components/reports/ParentUpdate';
 import { adjacentTerm, isTerm, termOfDate } from '@/lib/terms';
 
 const STROKE = 1.75;
@@ -18,6 +19,7 @@ interface TermResponse {
   parentUpdate: { body: string; updatedAt: string } | null;
   shared: SharedParts;
   viewer: { kind: 'provider' | 'council'; name: string } | null;
+  canWriteUpdate?: boolean;
 }
 
 type Load =
@@ -371,15 +373,14 @@ function TermDocument({
         </section>
       )}
 
-      {shared.parentUpdate && parentUpdate && (
-        <section className="mt-8 break-inside-avoid">
-          <h2 className="font-display text-lg font-semibold">
-            Parent&rsquo;s update, {summary.term}
-          </h2>
-          <p className="mt-2 whitespace-pre-line text-[15px]">
-            {parentUpdate.body}
-          </p>
-        </section>
+      {(data.canWriteUpdate || (shared.parentUpdate && parentUpdate)) && (
+        <ParentUpdate
+          key={`${summary.child.id}|${summary.term}`}
+          studentId={summary.child.id}
+          term={summary.term}
+          initial={parentUpdate?.body ?? ''}
+          canWrite={!!data.canWriteUpdate}
+        />
       )}
 
       <footer className="mt-10 border-t border-gk-hairline pt-4 text-xs text-gk-muted">
